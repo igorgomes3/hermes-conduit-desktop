@@ -600,6 +600,17 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
   // A window's chat has no list row beside it, so its header's menu (issue 448) renames and deletes it here. A bot's
   // one chat and a workstream keep their names and aren't deleted from a list either; a docked chat is its dashboard's.
   const storedId = chat.storedId ?? (request.fresh ? null : request.id)
+  const refineDraft = async (draft: string, instructions: string): Promise<string> => {
+    const result = (await gateway.rpc('llm.oneshot', {
+      ...(profile && profile !== 'default' ? { profile } : {}),
+      ...(chat.liveId ? { session_id: chat.liveId } : {}),
+      input: draft,
+      instructions,
+      temperature: 0.3,
+      max_tokens: 1024
+    })) as { text?: string }
+    return (result?.text ?? '').trim()
+  }
   const headerMenu =
     !docked && !botChat && !workItem && storedId && connected
       ? chatMenuItems(
@@ -823,6 +834,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
           model={chat.model ?? defaultModel}
           cwd={chat.cwd}
           onSend={onSend}
+          refine={refineDraft}
           replies={predictions.replies}
           onDraftPause={predictions.askDraft}
           onSuggestion={text => void onSend(text, [])}

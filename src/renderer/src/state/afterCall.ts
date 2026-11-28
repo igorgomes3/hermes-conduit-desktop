@@ -3,10 +3,10 @@
  * chat waits while the chat is busy; one still waiting at hang-up was
  * dropped with the call. The person asked for it, so it is sent once the
  * chat is free, as on the phone (hermes-conduit issue 3185; Eric,
- * 2026-11-25). The desktop's call is the chat on screen's, so they go only
- * while that chat stays open: another chat opening drops them. One the chat
- * didn't take drops the rest too, with the notice its send shows, rather
- * than leaving them waiting on a reply that never comes.
+ * 2026-11-25). The desktop's call belongs to the chat it started in, so they
+ * go there while that chat is kept, even when another chat is on screen. One
+ * the chat didn't take drops the rest too, with the notice its send shows,
+ * rather than leaving them waiting on a reply that never comes.
  */
 export interface AfterCall {
   /** The chat the call was in. */
@@ -35,10 +35,9 @@ const unmade = (chatId: string | null): boolean => chatId === null || chatId.sta
 /**
  * The chat a call belongs to, kept from one draw to the next: the chat open
  * when it started, and the id that chat got from the call's first message
- * (`sent`: the call has sent the chat a request). Another chat opening ends
- * the call, and what the call leaves as it goes is still its own chat's,
- * never the one that opened: a new chat the call sent nothing keeps no id,
- * so what it leaves is dropped.
+ * (`sent`: the call has sent the chat a request). What the call leaves as it
+ * goes is still its own chat's, never the one that opened: a new chat the
+ * call sent nothing keeps no id, so what it leaves is dropped.
  */
 /** The chat a call owns: only a chat its own send created, never one opened while it waited. */
 export function callChatId(

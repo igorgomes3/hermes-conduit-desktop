@@ -63,6 +63,8 @@ export interface ChatCallState {
   end: () => void
   /** A saved call's Resume: a live call in its chat that continues it, on the mode picked now. */
   resume: (callId: string, call: CallTranscript) => void
+  /** What the ended call left unsent is still waiting on its chat. */
+  afterCall: boolean
   /** The Call pill's controls, for the chat's header. */
   header: HeaderCall
   /** The call's screen, drawn over the chat while it runs; null otherwise. */
@@ -75,7 +77,8 @@ export interface ChatCallState {
  * its own page and so reads and sends through that dashboard (Eric,
  * 2026-11-22). Its mode, consent, a picture shown on it, Resume, Classic's
  * own chat filed under Voice, and the call presence its dashboard holds.
- * A call is the chat's: the caller ends it when another chat opens.
+ * A call is the chat's: it keeps running while another chat opens, and its
+ * words and replies stay in that chat.
  */
 export function useChatCall(options: ChatCallOptions): ChatCallState {
   const { profile, chatId, liveId, connected, store, running, turnsDone, onStop, onCorrected, tell } = options
@@ -344,6 +347,7 @@ export function useChatCall(options: ChatCallOptions): ChatCallState {
     start,
     end,
     resume: resumeCall,
+    afterCall: left !== null,
     header: { calling, mode: calling ? callMode : nextMode, disabled: !connected, onToggle: toggle, onMode: switchMode },
     view
   }

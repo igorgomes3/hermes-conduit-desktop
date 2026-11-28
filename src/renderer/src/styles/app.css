@@ -6315,6 +6315,36 @@ code.file-link:hover {
   background: var(--accent-soft);
 }
 
+/* A call still running in another chat: where it is, and the way back to it. */
+.call-elsewhere {
+  margin: 0 24px 6px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.call-elsewhere[hidden] {
+  display: none;
+}
+
+.call-elsewhere-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.call-elsewhere .link {
+  margin-left: auto;
+}
+
 .voice-call-status {
   display: flex;
   align-items: center;

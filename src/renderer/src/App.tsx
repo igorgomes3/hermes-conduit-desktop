@@ -4,6 +4,7 @@ import { isPanePick, notificationTitleFor } from './state/notifications'
 import { ROOM_FILES_CAPABILITY, ROOM_FILES_LINKED_CAPABILITY, ROOM_FILE_PICTURES_CAPABILITY } from './state/roomFiles'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type ComponentProps, type RefObject } from 'react'
 import { gateway } from './gateway'
+import { hotkeyRecording } from './state/hotkeyRecording'
 import { draftAgents, type OwnHermesBot } from './state/roomDrafts'
 import { arrange, farBotFor, mixedTiles, orderedBots, useBotOrder, useMixedBotOrder, useSyncedOrder, type MixedTile } from './state/botOrder'
 import { STATUS_PATH as PLUGIN_STATUS_PATH, pluginStatus } from './state/plugin'
@@ -897,7 +898,7 @@ function Shell({
   // and Ctrl/` is already the terminal toggle. This opens the call window (the one that survives navigation).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || event.altKey || !(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== 'l') return
+      if (event.repeat || event.isComposing || hotkeyRecording() || event.altKey || !(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== 'l') return
       event.preventDefault()
       startWindowCall()
     }
@@ -1105,6 +1106,21 @@ function Shell({
   const [drafting, setDrafting] = useState(false)
   const followedUp = useFollowUps(transcriptStore, connected && !calling ? (chat.liveId ?? undefined) : undefined, selected.profile, !drafting)
   const predictions = usePredictions(transcriptStore, connected && !calling ? (chat.liveId ?? undefined) : undefined)
+  // The composer's Prompt Refiner: the open chat's profile and live session, one shot, no new turn.
+  const refineDraft = useCallback(
+    async (draft: string, instructions: string): Promise<string> => {
+      const result = (await gateway.rpc('llm.oneshot', {
+        ...(selected.profile && selected.profile !== 'default' ? { profile: selected.profile } : {}),
+        ...(chat.liveId ? { session_id: chat.liveId } : {}),
+        input: draft,
+        instructions,
+        temperature: 0.3,
+        max_tokens: 1024
+      })) as { text?: string }
+      return (result?.text ?? '').trim()
+    },
+    [selected.profile, chat.liveId]
+  )
   // Hermes may have changed the goal, loop or heartbeat: a turn ended or a command answered.
   const outputs = useTranscriptValue(transcriptStore, state => state.items.filter(item => item.kind === 'output').length)
   const controlPulse = turnsDone + outputs
@@ -3341,6 +3357,7 @@ function Shell({
                 }
                 running={running}
                 disabled={!connected}
+                refine={refineDraft}
                 model={chat.model ?? defaultModel}
                 cwd={chat.cwd}
                 project={projectChip}

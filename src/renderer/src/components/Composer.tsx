@@ -197,6 +197,11 @@ export function Composer({
   const adoptRefine = () => {
     const refined = refineState?.refined
     if (!refined) return
+    // The draft changed while the model worked: adopting now would throw those words away.
+    if (text !== refineState.original) {
+      setNotice(t('The draft changed while it was being refined. Refine it again to use the new text.'))
+      return
+    }
     setText(refined)
     setRefineState(null)
     refineWorking.current = false

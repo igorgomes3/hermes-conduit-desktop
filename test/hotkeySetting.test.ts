@@ -59,7 +59,7 @@ describe("Settings' global shortcut keys while they are picked", () => {
     await settle()
     expect(recording.mock.calls).toEqual([[true], [false]])
     expect(host.textContent).not.toContain('Press a shortcut…')
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Another app is using')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t register')
     expect(set).not.toHaveBeenCalled()
   })
 
@@ -75,7 +75,7 @@ describe("Settings' global shortcut keys while they are picked", () => {
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, shiftKey: true, cancelable: true })))
     await settle()
     expect(set).toHaveBeenCalledTimes(1)
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Another app is using')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t register')
     // The line is about the keys just refused: the next Change starts clean.
     click('Change')
     expect(host.querySelector('[role="alert"]')).toBeNull()
@@ -85,7 +85,7 @@ describe("Settings' global shortcut keys while they are picked", () => {
     state = { ...state, registered: false }
     act(() => void window.dispatchEvent(new Event('focus')))
     await settle()
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Another app is using')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t register')
     state = { ...state, registered: true }
     act(() => void window.dispatchEvent(new Event('focus')))
     await settle()
@@ -96,7 +96,7 @@ describe("Settings' global shortcut keys while they are picked", () => {
     click('Change')
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, shiftKey: true, cancelable: true })))
     await settle()
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Another app is using')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t register')
     act(() => void window.dispatchEvent(new Event('focus')))
     await settle()
     expect(host.querySelector('[role="alert"]')).toBeNull()

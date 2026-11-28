@@ -24404,21 +24404,6 @@
     "zh-Hans": "快速提问",
     "zh-Hant": "快速提問"
   },
-  "Another app is using {shortcut}. Pick a different one.": {
-    "de": "Eine andere App verwendet {shortcut}. Wähle ein anderes Kürzel.",
-    "es": "Otra app usa {shortcut}. Elige otro atajo.",
-    "fr": "Une autre app utilise {shortcut}. Choisissez-en un autre.",
-    "id": "Aplikasi lain memakai {shortcut}. Pilih pintasan lain.",
-    "it": "Un’altra app usa {shortcut}. Scegline un’altra.",
-    "ja": "{shortcut}はほかのアプリが使用しています。別のショートカットを選んでください。",
-    "ko": "다른 앱이 {shortcut}을(를) 사용 중입니다. 다른 단축키를 선택하세요.",
-    "pl": "Inna aplikacja używa skrótu {shortcut}. Wybierz inny.",
-    "pt-BR": "Outro app está usando {shortcut}. Escolha outro atalho.",
-    "ru": "{shortcut} использует другое приложение. Выберите другое сочетание.",
-    "tr": "{shortcut} başka bir uygulama tarafından kullanılıyor. Başka bir kısayol seçin.",
-    "zh-Hans": "其他应用正在使用 {shortcut}。请选择其他快捷键。",
-    "zh-Hant": "其他 App 正在使用 {shortcut}。請選擇其他快速鍵。"
-  },
   "Opens a small window to ask Hermes from anywhere.": {
     "de": "Öffnet von überall ein kleines Fenster, um Hermes etwas zu fragen.",
     "es": "Abre una ventana pequeña para preguntar a Hermes desde cualquier lugar.",
@@ -49993,5 +49978,35 @@
     "tr": "Buradaki sohbetler Filtre > Projeler ve Filtre > Kaynaklar > Sohbetlerde göster’de gizli. Göstermek için yeniden işaretleyin.",
     "zh-Hans": "这里的聊天已在“筛选 > 项目”和“筛选 > 来源 > 在聊天中显示”中隐藏。重新勾选即可显示。",
     "zh-Hant": "這裡的聊天已在「篩選 > 專案」和「篩選 > 來源 > 在聊天中顯示」中隱藏。重新勾選即可顯示。"
+  },
+  "Couldn’t register {shortcut} with the system. Another app may have it, or this desktop may not allow global shortcuts.": {
+    "de": "Das System konnte {shortcut} nicht registrieren. Vielleicht verwendet es eine andere App, oder dieser Desktop erlaubt keine globalen Tastenkürzel.",
+    "es": "El sistema no pudo registrar {shortcut}. Puede que lo use otra app o que este escritorio no permita atajos globales.",
+    "fr": "Le système n’a pas pu enregistrer {shortcut}. Une autre app l’utilise peut-être, ou ce bureau n’autorise pas les raccourcis globaux.",
+    "id": "Sistem tidak dapat mendaftarkan {shortcut}. Aplikasi lain mungkin memakainya, atau desktop ini tidak mengizinkan pintasan global.",
+    "it": "Il sistema non ha potuto registrare {shortcut}. Forse lo usa un’altra app, oppure questo desktop non consente scorciatoie globali.",
+    "ja": "{shortcut}をシステムに登録できませんでした。ほかのアプリが使用しているか、このデスクトップがグローバルショートカットを許可していない可能性があります。",
+    "ko": "{shortcut}을(를) 시스템에 등록하지 못했습니다. 다른 앱이 사용 중이거나 이 데스크톱이 전역 단축키를 허용하지 않을 수 있습니다.",
+    "pl": "Nie udało się zarejestrować {shortcut} w systemie. Może używa go inna aplikacja albo ten pulpit nie obsługuje skrótów globalnych.",
+    "pt-BR": "Não foi possível registrar {shortcut} no sistema. Outro app pode estar usando, ou este desktop não permite atalhos globais.",
+    "ru": "Не удалось зарегистрировать {shortcut} в системе. Возможно, его использует другое приложение или этот рабочий стол не поддерживает глобальные сочетания.",
+    "tr": "{shortcut} sistemde kaydedilemedi. Başka bir uygulama kullanıyor olabilir veya bu masaüstü genel kısayolları desteklemiyor olabilir.",
+    "zh-Hans": "无法在系统中注册 {shortcut}。可能有其他应用占用了它，或者此桌面不允许全局快捷键。",
+    "zh-Hant": "無法在系統中註冊 {shortcut}。可能有其他 App 佔用了它，或者此桌面不允許全域快速鍵。"
+  },
+  "The draft changed while it was being refined. Refine it again to use the new text.": {
+    "de": "Der Entwurf hat sich während der Verfeinerung geändert. Verfeinere ihn erneut, um den neuen Text zu verwenden.",
+    "es": "El borrador cambió mientras se refinaba. Vuelve a refinarlo para usar el texto nuevo.",
+    "fr": "Le brouillon a changé pendant le raffinement. Relancez le raffinement pour utiliser le nouveau texte.",
+    "id": "Draf berubah saat disempurnakan. Sempurnakan lagi untuk memakai teks baru.",
+    "it": "La bozza è cambiata durante il perfezionamento. Perfezionala di nuovo per usare il nuovo testo.",
+    "ja": "下書きが推敲中に変更されました。新しいテキストを使うには、もう一度推敲してください。",
+    "ko": "초안이 다듬는 동안 변경되었습니다. 새 텍스트를 사용하려면 다시 다듬으세요.",
+    "pl": "Szkic zmienił się podczas ulepszania. Ulepsz go ponownie, aby użyć nowego tekstu.",
+    "pt-BR": "O rascunho mudou enquanto era refinado. Refine novamente para usar o texto novo.",
+    "ru": "Черновик изменился во время обработки. Запустите обработку снова, чтобы использовать новый текст.",
+    "tr": "Taslak iyileştirilirken değişti. Yeni metni kullanmak için yeniden iyileştirin.",
+    "zh-Hans": "草稿在润色期间发生了变化。请重新润色以使用新文本。",
+    "zh-Hant": "草稿在潤飾期間發生了變化。請重新潤飾以使用新文字。"
   }
 }

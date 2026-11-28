@@ -739,10 +739,18 @@ function registerIpc(): void {
     if (had) {
       keepClosingCallWindow(had)
       if (had.isMinimized()) had.restore()
-      had.show()
-      had.focus()
-      had.webContents.send(IPC.menu, 'live-call')
-      return true
+      // A call running there is the one to watch: the shortcut brings it forward, whoever asks.
+      if (windowCallIn === had.webContents) {
+        had.show()
+        had.focus()
+        had.webContents.send(IPC.menu, 'live-call')
+        return true
+      }
+      // Stopped: the requested call opens in a new window, never in the old one's chat, which may be another bot's.
+      callBrowser = null
+      callClosing?.cancel()
+      callClosing = null
+      chatWindows.close([callWindowId])
     }
     const shown = chatWindows.show({
       host,

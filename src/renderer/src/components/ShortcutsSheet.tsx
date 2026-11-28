@@ -31,7 +31,9 @@ export function ShortcutsSheet({ sections, onClose }: { sections?: readonly GoTo
       live = false
     }
   }, [])
-  const groups = shortcutGroups(window.conduit.platform === 'darwin', sections, hotkeys.quickAsk, hotkeys.liveCall)
+  // The global shortcut may be refused (Wayland without the portal); Ctrl+Shift+L works in the window all the same.
+  const localLiveCall = window.conduit.platform === 'darwin' ? null : 'Ctrl+Shift+L'
+  const groups = shortcutGroups(window.conduit.platform === 'darwin', sections, hotkeys.quickAsk, hotkeys.liveCall ?? localLiveCall)
   return (
     <div className="shortcuts-backdrop" onClick={onClose}>
       <div className="shortcuts-sheet" role="dialog" aria-modal="true" aria-label={t('Keyboard Shortcuts')} onClick={e => e.stopPropagation()}>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { HotkeyName, HotkeyState } from '@shared/ipc'
 import { DEFAULT_HOTKEYS, acceleratorFromEvent, acceleratorLabel } from '@shared/accelerator'
 import { t } from '@shared/i18n'
+import { setHotkeyRecording } from '../state/hotkeyRecording'
 
 /** Each global shortcut's row: its name and what its keys do. */
 const ROWS: Record<HotkeyName, { label: () => string; caption: () => string }> = {
@@ -85,6 +86,7 @@ export function HotkeySetting({ which }: { which: HotkeyName }) {
     window.addEventListener('blur', onBlur)
     window.addEventListener(LISTEN_EVENT, onOther)
     window.conduit.setHotkeyRecording(true)
+    setHotkeyRecording(true)
     return () => {
       window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('blur', onBlur)
@@ -94,6 +96,7 @@ export function HotkeySetting({ which }: { which: HotkeyName }) {
       if (listening !== which) return
       listening = null
       window.conduit.setHotkeyRecording(false)
+      setHotkeyRecording(false)
       // The keys were asked for again as listening ended: another app may have let go of them since, or taken them.
       void window.conduit.hotkey(which).then(next => mounted.current && setShortcut(next))
     }
@@ -150,7 +153,9 @@ export function HotkeySetting({ which }: { which: HotkeyName }) {
           <p className="meta hotkey-taken" role="alert">
             {refused && refusedBy
               ? t('{name} already uses {shortcut}. Pick a different one.', { name: ROWS[refusedBy].label(), shortcut: acceleratorLabel(taken, platform) })
-              : t('Another app is using {shortcut}. Pick a different one.', { shortcut: acceleratorLabel(taken, platform) })}
+              : t('Couldn’t register {shortcut} with the system. Another app may have it, or this desktop may not allow global shortcuts.', {
+                  shortcut: acceleratorLabel(taken, platform)
+                })}
           </p>
         ) : null}
       </dd>

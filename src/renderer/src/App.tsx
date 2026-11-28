@@ -983,17 +983,17 @@ function Shell({
   // New Bot made on another combined dashboard: the sheet's words, carried over the switch.
   const [carriedBot, setCarriedBot] = useState<NewBotCarry | null>(null)
   const [botNotice, setBotNotice] = useState<string | null>(null)
-  // A call is the open chat's: another chat, or another screen, ends it. A
-  // new chat getting its id from its first message is the same chat (onSend
-  // notes it); any other chat opened from the new-chat draft ends a call
-  // started there (desktop#538).
+  // A call is the open chat's: another chat or another bot ends it. Another
+  // screen (Settings, Bots, Tasks) leaves it running: the chat pane stays
+  // mounted and hidden, so the call keeps its socket and audio, and coming
+  // back to Chats shows it again.
   const callChat = useRef(selected.id)
   useEffect(() => {
     const was = callChat.current
     callChat.current = selected.id
     if (was !== selected.id) endCall()
   }, [selected.id])
-  useEffect(() => endCall(), [selected.profile, section])
+  useEffect(() => endCall(), [selected.profile])
   // A call from Hermes answered here: its chat opens, then the call starts in it (after the resets above).
   const answeredCall = useRef<string | null>(null)
   useEffect(() => {

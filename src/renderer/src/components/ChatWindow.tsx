@@ -485,8 +485,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
     if (!docked) return
     const off = window.conduit.onDockedShown(shown => {
       paneShown.current = shown
-      // Chats went (another section): the call ends, as the main window's does.
-      if (!shown) endCallRef.current()
+      // Chats going away keeps the call: this pane stays mounted and hidden, and returning shows the call again.
     })
     // A tell sent before this listened is asked for again.
     window.conduit.dockedToPane('ask')

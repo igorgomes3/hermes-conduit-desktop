@@ -5,6 +5,7 @@ import { ROOM_FILES_CAPABILITY, ROOM_FILES_LINKED_CAPABILITY, ROOM_FILE_PICTURES
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type ComponentProps, type RefObject } from 'react'
 import { gateway } from './gateway'
 import { hotkeyRecording } from './state/hotkeyRecording'
+import { liveCallTarget } from './state/liveCallTarget'
 import { draftAgents, type OwnHermesBot } from './state/roomDrafts'
 import { arrange, farBotFor, mixedTiles, orderedBots, useBotOrder, useMixedBotOrder, useSyncedOrder, type MixedTile } from './state/botOrder'
 import { STATUS_PATH as PLUGIN_STATUS_PATH, pluginStatus } from './state/plugin'
@@ -261,7 +262,7 @@ import { ask, askText, tell } from './state/dialogs'
 import { isNewChatUrl, newChatLink, NEW_CHAT_PREVIEW_MAX, type NewChatLink } from '@shared/linkUrls'
 import { Select } from './components/Select'
 import { KeptPane } from './components/KeptPane'
-import { DockedChatPane, tellDockedShown, type DockedChat, type DockedFrame } from './components/DockedChat'
+import { DockedChatPane, tellDockedLiveCall, tellDockedShown, type DockedChat, type DockedFrame } from './components/DockedChat'
 import { DockedPulseFrame } from './components/DockedPulse'
 import { keepsBotChatPlace } from './state/chatPlaces'
 import { botSideScroll, ScrollPane, useBackScroll, useShownAgain } from './state/keptScroll'
@@ -713,7 +714,7 @@ function Shell({
     } else if (action.startsWith('go-')) {
       const target = pinnedRailRef.current[Number(action.slice(3)) - 1]
       if (target) selectRailSection(target)
-    } else if (action === 'live-call') startWindowCall()
+    } else if (action === 'live-call') startLiveCall()
   }
   useEffect(() => {
     const offMenu = window.conduit.onMenu(action => runShortcut.current(action))
@@ -879,8 +880,9 @@ function Shell({
   })
   const calling = chatCall.calling
   const endCall = chatCall.end
-  // The Live call shortcut's call, in a small window of its own (Eric, 2026-11-27): a new chat for the bot open here.
-  // A call already running here, or no dashboard to call, brings this window forward instead.
+  // The Live call shortcut's small window: a call in a new chat for the bot open here, kept for a screen with no
+  // chat of its own to call from (another section, no dashboard) and for a call already running, whose window comes
+  // forward instead of a second call taking the microphone.
   const [windowCalling, setWindowCalling] = useState(false)
   useEffect(() => window.conduit.onWindowCall(setWindowCalling), [])
   const startWindowCall = () => {
@@ -894,17 +896,34 @@ function Shell({
       void tell(t('Up to {count} chats can have windows of their own. Close one to open another.', { count: CHAT_WINDOW_LIMIT }))
     })
   }
+  // The shortcut and the tray's Start Live Call call in the chat on screen, as its Call pill does; another
+  // dashboard's chat docked over it runs its own call. The small window is the fallback above.
+  const startLiveCall = () => {
+    const target = liveCallTarget({
+      onChats: section === 'chats',
+      connected,
+      running: calling || dockedCalling || windowCalling,
+      docked: !!dockedChat
+    })
+    if (target === 'chat') {
+      window.conduit.window.show()
+      chatCall.start()
+    } else if (target === 'docked') {
+      window.conduit.window.show()
+      tellDockedLiveCall(dockedFrame.current)
+    } else startWindowCall()
+  }
   // A focused-window fallback for the Live Call shortcut: Wayland may refuse Electron's global shortcut,
-  // and Ctrl/` is already the terminal toggle. This opens the call window (the one that survives navigation).
+  // and Ctrl/` is already the terminal toggle. It follows the same place the shortcut does.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.isComposing || hotkeyRecording() || event.altKey || !(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== 'l') return
       event.preventDefault()
-      startWindowCall()
+      startLiveCall()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [startWindowCall])
+  }, [startLiveCall])
 
   // The microphone is the newest call's: one started here ends the call window's, and one started there ends this one.
   const windowCallingRef = useRef(windowCalling)

@@ -14,7 +14,7 @@ export interface TrayDeps {
   command: (action: MenuAction) => void
   quit: () => void
   quickAsk: () => void
-  /** A Live call in a small window of its own, as its shortcut starts one. */
+  /** A Live call in the chat on screen, or in its small window when no chat is open, as its shortcut starts one. */
   liveCall: () => void
   installUpdate: () => void
 }

@@ -557,7 +557,7 @@ export type MenuAction =
   | 'go-4'
   | 'go-5'
   | 'go-6'
-  /** The Live call shortcut or the tray's Start Live Call: a call in a small window of its own. */
+  /** The Live call shortcut or the tray's Start Live Call: a call in the chat on screen, else in its small window. */
   | 'live-call'
   /** To a call window: the main window started a call, which takes the microphone. */
   | 'end-call'

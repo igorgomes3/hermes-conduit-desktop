@@ -48494,20 +48494,20 @@
     "zh-Hans": "开始实时通话",
     "zh-Hant": "開始即時通話"
   },
-  "Starts a live call with the bot open in Conduit, in a small window over other apps. The tray menu has it too.": {
-    "de": "Startet einen Live-Anruf mit dem in Conduit geöffneten Bot, in einem kleinen Fenster über anderen Apps. Auch im Tray-Menü.",
-    "es": "Inicia una llamada en vivo con el bot abierto en Conduit, en una ventana pequeña sobre otras apps. También está en el menú de la bandeja.",
-    "fr": "Démarre un appel en direct avec le bot ouvert dans Conduit, dans une petite fenêtre au-dessus des autres apps. Aussi dans le menu de la barre d’état.",
-    "id": "Memulai panggilan langsung dengan bot yang terbuka di Conduit, di jendela kecil di atas aplikasi lain. Juga ada di menu baki.",
-    "it": "Avvia una chiamata live con il bot aperto in Conduit, in una piccola finestra sopra le altre app. Si trova anche nel menu della barra di sistema.",
-    "ja": "Conduit で開いているボットとのライブ通話を、ほかのアプリの上に表示される小さなウインドウで開始します。トレイメニューからも使えます。",
-    "ko": "Conduit에서 열려 있는 봇과 실시간 통화를 다른 앱 위의 작은 창에서 시작합니다. 트레이 메뉴에도 있습니다.",
-    "pl": "Rozpoczyna rozmowę na żywo z botem otwartym w Conduit, w małym oknie nad innymi aplikacjami. Jest też w menu zasobnika.",
-    "pt-BR": "Inicia uma chamada ao vivo com o bot aberto no Conduit, numa janela pequena sobre outros apps. Também está no menu da bandeja.",
-    "ru": "Начинает живой звонок с ботом, открытым в Conduit, в небольшом окне поверх других приложений. Есть и в меню в трее.",
-    "tr": "Conduit’te açık olan botla, diğer uygulamaların üstünde küçük bir pencerede canlı arama başlatır. Tepsi menüsünde de bulunur.",
-    "zh-Hans": "在其他 App 上方的小窗口中，与 Conduit 中打开的机器人开始实时通话。托盘菜单中也有此项。",
-    "zh-Hant": "在其他 App 上方的小視窗中，與 Conduit 中開啟的機器人開始即時通話。系統匣選單中也有此項。"
+  "Starts a live call in the chat open in Conduit, or in a small window when no chat is open. The tray menu has it too.": {
+    "de": "Startet einen Live-Anruf im in Conduit geöffneten Chat oder in einem kleinen Fenster, wenn kein Chat geöffnet ist. Auch im Tray-Menü.",
+    "es": "Inicia una llamada en vivo en el chat abierto en Conduit o en una ventana pequeña cuando no hay ningún chat abierto. También está en el menú de la bandeja.",
+    "fr": "Démarre un appel en direct dans le chat ouvert dans Conduit, ou dans une petite fenêtre lorsqu’aucun chat n’est ouvert. Aussi dans le menu de la barre d’état.",
+    "id": "Memulai panggilan langsung di chat yang terbuka di Conduit, atau di jendela kecil saat tidak ada chat yang terbuka. Juga ada di menu baki.",
+    "it": "Avvia una chiamata live nella chat aperta in Conduit, o in una piccola finestra quando nessuna chat è aperta. Si trova anche nel menu della barra di sistema.",
+    "ja": "Conduit で開いているチャットでライブ通話を開始します。チャットが開いていない場合は小さなウインドウで開始します。トレイメニューからも使えます。",
+    "ko": "Conduit에서 열려 있는 채팅에서 실시간 통화를 시작합니다. 열린 채팅이 없으면 작은 창에서 시작합니다. 트레이 메뉴에도 있습니다.",
+    "pl": "Rozpoczyna rozmowę na żywo w czacie otwartym w Conduit lub w małym oknie, gdy żaden czat nie jest otwarty. Jest też w menu zasobnika.",
+    "pt-BR": "Inicia uma chamada ao vivo no chat aberto no Conduit ou numa janela pequena quando nenhum chat está aberto. Também está no menu da bandeja.",
+    "ru": "Начинает живой звонок в открытом чате Conduit или в небольшом окне, если чат не открыт. Есть и в меню в трее.",
+    "tr": "Conduit’te açık olan sohbette veya açık sohbet yokken küçük bir pencerede canlı arama başlatır. Tepsi menüsünde de bulunur.",
+    "zh-Hans": "在 Conduit 中打开的聊天里开始实时通话；没有打开的聊天时，则在小窗口中进行。托盘菜单中也有此项。",
+    "zh-Hant": "在 Conduit 中開啟的聊天裡開始即時通話；沒有開啟的聊天時，則在小視窗中進行。系統匣選單中也有此項。"
   },
   "{name} already uses {shortcut}. Pick a different one.": {
     "de": "{name} verwendet bereits {shortcut}. Wähle ein anderes.",

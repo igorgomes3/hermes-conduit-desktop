@@ -17,6 +17,15 @@ export function tellDockedShown(frame: DockedFrame | null, shown: boolean): void
   }
 }
 
+/** Tells the docked chat's page the Live call shortcut points at it: it starts the call in its own chat. */
+export function tellDockedLiveCall(frame: DockedFrame | null): void {
+  try {
+    frame?.send(IPC.menu, 'live-call')
+  } catch {
+    // Not attached yet: nothing to start.
+  }
+}
+
 /**
  * Another combined dashboard's chat opened in place (the phone's no-switch
  * open, stage 2): a far Chats row, a far bot's Bot Chat or a far wait opens

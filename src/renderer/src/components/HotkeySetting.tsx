@@ -9,7 +9,7 @@ const ROWS: Record<HotkeyName, { label: () => string; caption: () => string }> =
   quickAsk: { label: () => t('Quick Ask'), caption: () => t('Opens a small window to ask Hermes from anywhere.') },
   liveCall: {
     label: () => t('Live Call'),
-    caption: () => t('Starts a live call with the bot open in Conduit, in a small window over other apps. The tray menu has it too.')
+    caption: () => t('Starts a live call in the chat open in Conduit, or in a small window when no chat is open. The tray menu has it too.')
   }
 }
 
@@ -19,11 +19,11 @@ const LISTEN_EVENT = 'conduit:hotkey-listening'
 
 /**
  * A global shortcut's row in Settings: the keys that open Quick Ask from
- * anywhere (desktop issue 406), or that start a Live call in a small window
- * (Eric, 2026-11-27). Change listens for the next key press, Esc or Cancel
- * keeps the keys as they were, Turn Off leaves it to the tray's menu, and
- * keys another app (or the other shortcut) already has are refused with a
- * line saying so.
+ * anywhere (desktop issue 406), or that start a Live call in the chat on
+ * screen, or in a small window when no chat is open (Eric, 2026-11-27). Change
+ * listens for the next key press, Esc or Cancel keeps the keys as they were,
+ * Turn Off leaves it to the tray's menu, and keys another app (or the other
+ * shortcut) already has are refused with a line saying so.
  */
 export function HotkeySetting({ which }: { which: HotkeyName }) {
   const fallback = DEFAULT_HOTKEYS[which]

@@ -175,8 +175,9 @@ function sendCommand(action: MenuAction): void {
 const quickAsk = new QuickAsk()
 /**
  * The global shortcuts picked in Settings: Quick Ask's, and the Live call's,
- * which the main window answers with a call in a small window of its own
- * (or by coming forward to the call it already has).
+ * which the main window answers with a call in the chat on screen, or in the
+ * small window of its own when there's no chat to call from (or by coming
+ * forward to the call it already has).
  */
 const hotkeys: Record<HotkeyName, GlobalHotkey> = {
   quickAsk: new GlobalHotkey(() => quickAsk.toggle()),

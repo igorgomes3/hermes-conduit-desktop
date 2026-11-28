@@ -893,6 +893,18 @@ function Shell({
       void tell(t('Up to {count} chats can have windows of their own. Close one to open another.', { count: CHAT_WINDOW_LIMIT }))
     })
   }
+  // A focused-window fallback for the Live Call shortcut: Wayland may refuse Electron's global shortcut,
+  // and Ctrl/` is already the terminal toggle. This opens the call window (the one that survives navigation).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey || !(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== 'l') return
+      event.preventDefault()
+      startWindowCall()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [startWindowCall])
+
   // The microphone is the newest call's: one started here ends the call window's, and one started there ends this one.
   const windowCallingRef = useRef(windowCalling)
   windowCallingRef.current = windowCalling

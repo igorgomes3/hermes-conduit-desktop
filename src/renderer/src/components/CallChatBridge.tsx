@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect } from 'react'
 import type { StagedAttachment } from '../state/attachments'
 import { useChat } from '../state/useChat'
 import { useTranscriptValue, type TranscriptStore } from '../state/transcriptStore'
@@ -77,7 +77,8 @@ export function CallChatBridge({
     [send, onCreated]
   )
   const callStop = useCallback(() => void stop(), [stop])
-  useEffect(() => {
+  // Before the browser paints: the call's screen never shows the chat that just opened.
+  useLayoutEffect(() => {
     onData({ store: transcriptStore, liveId, storedId, running, send: callSend, stop: callStop, noteCorrection })
   }, [onData, transcriptStore, liveId, storedId, running, callSend, callStop, noteCorrection])
   useEffect(() => () => onData(null), [onData])

@@ -76,7 +76,8 @@ import { Brand, TitleBar } from './components/TitleBar'
 import { RailFaces } from './components/RailFaces'
 import { setRunningCall, switchEndingCall } from './state/callSwitch'
 import { LiveTranscript, prefillRequest, quoteRequest, revealLatest, revealMessage } from './components/Transcript'
-import { useTranscriptValue } from './state/transcriptStore'
+import { TranscriptStore, useTranscriptValue } from './state/transcriptStore'
+import { emptyTranscript } from './state/transcript'
 import { liveDoing, stepTitle } from './state/liveDoing'
 import { lastReplyOf } from './state/transcriptReads'
 import { useRevealRow } from './state/revealRow'
@@ -273,6 +274,8 @@ import { botSideScroll, ScrollPane, useBackScroll, useShownAgain } from './state
 
 /** The host's synced preferences, for the bots' order. */
 const prefsHttp = (method: 'GET' | 'PUT', path: string, body?: unknown) => gateway.http(method, path, body)
+/** A call's screen for the instant before its off-screen chat's bridge has drawn. */
+const EMPTY_CALL_STORE = new TranscriptStore(emptyTranscript)
 
 export function App() {
   const [status, setStatus] = useState<ConnectionStatus | null>(null)
@@ -873,7 +876,6 @@ function Shell({
   const [callTarget, setCallTarget] = useState<CallChatTarget | null>(null)
   const [bridgeCall, setBridgeCall] = useState<CallChatData | null>(null)
   const [callTurnsDone, setCallTurnsDone] = useState(0)
-  const callLastData = useRef<CallChatData | null>(null)
   const callWasRunning = useRef(false)
   const callTargetSelected =
     !!callTarget &&
@@ -895,11 +897,20 @@ function Shell({
     stop: () => void stop(),
     noteCorrection
   }
-  // The call's own chat while it isn't the chat on screen; the last view while the bridge hasn't drawn.
-  const callData = callTarget ? (callTargetSelected ? mainCallData : bridgeCall ?? callLastData.current ?? mainCallData) : mainCallData
-  callLastData.current = callData
+  // The call's own chat while it isn't the chat on screen. Before its bridge draws, the call keeps
+  // its controls but sends nothing and draws nothing from the chat that just opened.
+  const emptyCallData: CallChatData = {
+    store: EMPTY_CALL_STORE,
+    liveId: null,
+    storedId: callTarget?.id ?? null,
+    running: false,
+    send: async () => false,
+    stop: () => undefined,
+    noteCorrection: () => undefined
+  }
+  const callData = callTarget ? (callTargetSelected ? mainCallData : bridgeCall ?? emptyCallData) : mainCallData
   // Which view holds the call's chat: a handoff between them isn't a turn ending.
-  const callSource = callTarget ? (callTargetSelected ? 'main' : bridgeCall ? 'bridge' : 'last') : 'none'
+  const callSource = callTarget ? (callTargetSelected ? 'main' : bridgeCall ? 'bridge' : 'empty') : 'none'
   const callSourceRef = useRef(callSource)
   const chatCall = useChatCall({
     profile: callTarget?.profile ?? selected.profile,

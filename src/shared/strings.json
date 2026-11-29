@@ -45734,6 +45734,21 @@
     "zh-Hans": "Microsoft Store 会让此副本保持最新。",
     "zh-Hant": "Microsoft Store 會讓此副本保持最新。"
   },
+  "This is a local build: updates are manual so your patches stay.": {
+    "de": "Dies ist ein lokaler Build: Updates erfolgen manuell, damit deine Patches erhalten bleiben.",
+    "es": "Esta es una compilación local: las actualizaciones son manuales para conservar tus parches.",
+    "fr": "Ceci est une compilation locale : les mises à jour sont manuelles pour conserver vos correctifs.",
+    "id": "Ini adalah build lokal: pembaruan dilakukan manual agar patch Anda tetap ada.",
+    "it": "Questa è una build locale: gli aggiornamenti sono manuali per conservare le tue patch.",
+    "ja": "これはローカルビルドです。パッチを保持するため、更新は手動で行います。",
+    "ko": "로컬 빌드입니다. 패치를 유지하기 위해 업데이트는 수동으로 진행합니다.",
+    "pl": "To kompilacja lokalna: aktualizacje są ręczne, aby zachować Twoje poprawki.",
+    "pt-BR": "Esta é uma build local: as atualizações são manuais para manter seus patches.",
+    "ru": "Это локальная сборка: обновления выполняются вручную, чтобы сохранить ваши патчи.",
+    "tr": "Bu yerel bir derleme: yamalarınız kalsın diye güncellemeler elle yapılır.",
+    "zh-Hans": "这是本地构建：更新需手动进行，以保留你的补丁。",
+    "zh-Hant": "這是本機建置：更新需手動進行，以保留你的修補程式。"
+  },
   "This copy updates with the package manager it came from.": {
     "de": "Diese Kopie wird über den Paketmanager aktualisiert, aus dem sie stammt.",
     "es": "Esta copia se actualiza con el gestor de paquetes del que proviene.",

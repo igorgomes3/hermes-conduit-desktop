@@ -7,7 +7,7 @@
  */
 import { app, autoUpdater as nativeUpdater } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from './atomicWrite'
 import { CHECK_EVERY_MS, FIRST_CHECK_MS, mayCheck, mayDownload, nextUpdateState, replacesWaiting, updatesOff, type UpdateEvent, type UpdateState } from '../shared/updates'
@@ -70,6 +70,12 @@ export function startUpdates(changed: (state: UpdateState) => void): void {
     windowsStore: Boolean(process.windowsStore),
     appImage: Boolean(process.env.APPIMAGE)
   })
+  // A local build carries resources/local-build so its patches survive: no update check, and no pending official
+  // update installs on quit over it. An official AppImage has no marker and updates as before.
+  if (app.isPackaged && process.resourcesPath && existsSync(join(process.resourcesPath, 'local-build'))) {
+    state = { current: app.getVersion(), off: 'local-fork', auto: false, phase: 'idle' }
+    return
+  }
   state = { current: app.getVersion(), off, auto: readAuto(), phase: 'idle' }
   if (off) return
   autoUpdater.autoDownload = state.auto
@@ -160,6 +166,8 @@ export function installUpdate(beforeQuit: () => void): void {
 }
 
 export function setAutoUpdate(auto: boolean): UpdateState {
+  // A copy that doesn't update itself has no setting to change (a local build, the Store, a package manager).
+  if (state.off) return state
   try {
     writeFileAtomic(file(), JSON.stringify({ auto }))
   } catch {

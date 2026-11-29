@@ -40,6 +40,13 @@ export interface ArtifactItem {
   savedAt?: number
   note?: string
   keptPath?: string
+  /**
+   * The store that listed it, when that isn't the list's own (on the page): another profile All shows, its name
+   * in `storeLabel`, or a bot's Bot Chat (`storeBotChat`), its rows by the bot's name.
+   */
+  storeProfile?: string
+  storeLabel?: string
+  storeBotChat?: boolean
 }
 
 type Row = Record<string, unknown>

@@ -123,7 +123,8 @@ import { UsagePage } from './components/UsagePage'
 import { ModelsPage } from './components/ModelsPage'
 import { HostActions } from './components/HostActions'
 import { hostReachable, updateBanner, useHostActions } from './state/hostActions'
-import { ArtifactsPanel } from './components/ArtifactsPanel'
+import { ArtifactsPanel, type OtherStore } from './components/ArtifactsPanel'
+import { includedInAll, readLeftOut } from './state/profileGroups'
 import { CapabilitiesPage } from './components/CapabilitiesPage'
 import { onAppsDirectory, type AppsRequest } from './state/appsDirectory'
 import { onModelsSettings, type ModelsRequest } from './state/modelsLink'
@@ -2147,6 +2148,23 @@ function Shell({
     () => (newBotDashboards ? newBotDashboards.map(({ url, name, badge }) => ({ url, name, badge })) : undefined),
     [newBotDashboards]
   )
+  // ...and, as the phone's page reads them, each other profile All shows (while the list is on All) and every other
+  // bot's Bot Chat, kept in the bot's own profile. Read again as the page opens, so a profile left out of All since counts.
+  const artifactOtherStores = useMemo<OtherStore[]>(() => {
+    const bots = roster.bots ?? []
+    const whole = chatProfile ? [chatProfile] : ['default', ...includedInAll(bots.map(b => b.name), readLeftOut())]
+    const readWhole = (name: string) => whole.some(p => sameProfileAs(p, name))
+    const profiles: OtherStore[] = chatProfile
+      ? []
+      : whole
+          .filter((name, index) => !sameProfileAs(name, 'default') && whole.findIndex(p => sameProfileAs(p, name)) === index)
+          .map(name => ({ profile: name, ids: [], label: bots.find(b => sameProfileAs(b.name, name))?.title || name }))
+    const botChats = bots
+      .filter(bot => bot.botChatId && !readWhole(bot.name))
+      .map(bot => ({ profile: bot.name, ids: [bot.botChatId!], label: bot.title || bot.name }))
+    return [...profiles, ...botChats]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roster.bots, chatProfile, section])
   // ...and a Pulse chip each, with how many cards are new there.
   const keptPulse = useKeptPulse(keptHosts, section === 'pulse')
   const pulseUnseen = pulse.feed?.unseen ?? 0
@@ -3491,11 +3509,17 @@ function Shell({
                 sessionIds={[]}
                 kept={keptHosts}
                 dashboards={artifactDashboards}
+                otherStores={artifactOtherStores}
                 onOpenOtherChat={item =>
                   openOtherChat({ host: item.dashboard, id: item.sessionId, title: item.sessionTitle ?? '', profile: item.dashboardProfile, pinned: false })
                 }
                 onOpenChat={item => {
-                  setSelected({ id: item.sessionId, profile: chatProfile ?? undefined, title: item.sessionTitle })
+                  // A bot's Bot Chat's row opens that chat in the bot's profile, as Bots opens it.
+                  setSelected(
+                    item.storeProfile
+                      ? { id: item.sessionId, profile: item.storeProfile, title: item.sessionTitle, botChat: item.storeBotChat }
+                      : { id: item.sessionId, profile: chatProfile ?? undefined, title: item.sessionTitle }
+                  )
                   setSection('chats')
                   showInChat(item.sessionId, item.messageId)
                 }}

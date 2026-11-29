@@ -211,3 +211,80 @@ describe('the Artifacts page: #304 review leftovers (desktop#308)', () => {
     act(() => root.unmount())
   })
 })
+
+describe('the Artifacts page: pictures the phone shows (Eric, 2026-11-29)', () => {
+  const render = async (props: Record<string, unknown>) => {
+    const path = '../src/renderer/src/components/ArtifactsPanel.tsx'
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ path)) as { ArtifactsPanel: unknown }
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(createElement(ArtifactsPanel as never, { page: true, sessionIds: [], ...props } as never)))
+    await settle()
+    return { host, root }
+  }
+
+  it('draws a picture on the web from its address and opens it, not as a file gone from the host', async () => {
+    const web = { kind: 'image', source: 'link', session_id: 's1', session_title: 'Chat', message_id: 1, timestamp: 1_000, url: 'https://cdn.example/cat.png' }
+    http.mockImplementation(async () => ({ ok: true, items: [web], next_before: null }))
+    const { host, root } = await render({})
+    expect(host.querySelector('.artifact-thumb img')?.getAttribute('src')).toBe('https://cdn.example/cat.png')
+    act(() => (host.querySelector('.artifact-main') as HTMLButtonElement).click())
+    await settle()
+    expect(host.querySelector('.ws-image img')?.getAttribute('src')).toBe('https://cdn.example/cat.png')
+    expect(host.textContent).not.toContain('no longer on your Hermes host')
+    act(() => root.unmount())
+  })
+
+  it("reads every other bot's Bot Chat in the bot's profile, its rows by the bot's name and its pictures from there", async () => {
+    http.mockImplementation(async (_method: string, path: string) => {
+      if (path.startsWith('/api/fs/read-data-url')) return { dataUrl: 'data:image/png;base64,AAAA' }
+      if (path.includes('profile=furina')) return { ok: true, items: [{ ...row('/furina/sky.png', 2_000), session_id: 'bc1' }], next_before: null }
+      return { ok: true, items: [row('/here/new.png', 5_000)], next_before: null }
+    })
+    const { host, root } = await render({ otherStores: [{ profile: 'furina', ids: ['bc1'], label: 'Furina' }] })
+    const list = http.mock.calls.map(call => call[1] as string).find(p => p.includes('profile=furina') && p.includes('/artifacts'))!
+    expect(list).toContain('session_id=bc1')
+    const names = [...host.querySelectorAll('.artifact-name')].map(n => n.textContent)
+    expect(names).toEqual(['new.png', 'sky.png'])
+    expect(host.textContent).toContain('Furina')
+    const pictures = http.mock.calls.map(call => call[1] as string).filter(p => p.startsWith('/api/fs/read-data-url'))
+    expect(pictures.some(p => p.includes(encodeURIComponent('/furina/sky.png')) && p.includes('profile=furina'))).toBe(true)
+    act(() => root.unmount())
+  })
+
+  it('reads another profile All shows whole, its rows named by it', async () => {
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('profile=atlas')
+        ? { ok: true, items: [row('/atlas/plan.png', 3_000)], next_before: null }
+        : { ok: true, items: [row('/here/new.png', 5_000)], next_before: null }
+    )
+    const { host, root } = await render({ otherStores: [{ profile: 'atlas', ids: [], label: 'Atlas' }] })
+    const list = http.mock.calls.map(call => call[1] as string).find(p => p.includes('profile=atlas') && p.includes('/artifacts'))!
+    expect(list).not.toContain('session_id=')
+    const metas = [...host.querySelectorAll('.artifact-meta')].map(n => n.textContent)
+    expect(metas[1]).toContain('Atlas')
+    expect(host.querySelectorAll('.artifact-row').length).toBe(2)
+    act(() => root.unmount())
+  })
+
+  it("draws another dashboard's picture, read through its kept connection", async () => {
+    http.mockImplementation(async () => ({ ok: true, items: [], next_before: null }))
+    ;(window as unknown as { conduit: unknown }).conduit = {
+      keptHttp: async (_url: string, path: string) => {
+        farPaths.push(path)
+        if (path === '/api/profiles') return { ok: true, result: { profiles: [{ name: 'default' }] } }
+        if (path.startsWith('/api/fs/read-data-url')) return { ok: true, result: { dataUrl: 'data:image/png;base64,BBBB' } }
+        return { ok: true, result: { ok: true, items: [row('/far/fresh.png', 1_000)], next_before: null } }
+      }
+    }
+    const { host, root } = await render({
+      kept: [{ url: FAR, state: 'live' }],
+      dashboards: [
+        { url: 'https://here.example', name: 'Here', badge: null },
+        { url: FAR, name: 'Far', badge: null }
+      ]
+    })
+    expect(host.querySelector('.artifact-thumb img')?.getAttribute('src')).toBe('data:image/png;base64,BBBB')
+    act(() => root.unmount())
+  })
+})

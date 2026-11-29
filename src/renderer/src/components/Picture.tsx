@@ -103,25 +103,44 @@ export function PictureImage({ src, name, title, className = 'sent-picture' }: {
   )
 }
 
-/** A picture on the Hermes host, read through the dashboard; `fallback` while it loads or if it won't. */
-export function GatewayPicture({ path, name, fallback, className }: { path: string; name: string; fallback: ReactNode; className?: string }) {
-  const profile = useContext(PictureProfile)
+/**
+ * A picture on the Hermes host, read through the dashboard; `fallback` while it loads or if it won't. `profile`
+ * overrides the surrounding PictureProfile (a row from another profile's store), and `dashboard` reads it from
+ * another combined dashboard through its kept connection.
+ */
+export function GatewayPicture({
+  path,
+  name,
+  fallback,
+  className,
+  profile: ownProfile,
+  dashboard
+}: {
+  path: string
+  name: string
+  fallback: ReactNode
+  className?: string
+  profile?: string
+  dashboard?: string
+}) {
+  const shownProfile = useContext(PictureProfile)
+  const profile = ownProfile ?? shownProfile
   const host = pictureHost()
-  const [src, setSrc] = useState<string | null | undefined>(() => keptPicture(path, profile))
+  const [src, setSrc] = useState<string | null | undefined>(() => keptPicture(path, profile, dashboard))
   useEffect(() => {
     let live = true
-    const known = keptPicture(path, profile)
+    const known = keptPicture(path, profile, dashboard)
     if (known !== undefined) {
       setSrc(known)
       return
     }
     setSrc(undefined)
-    void readGatewayPicture(path, profile).then(url => {
+    void readGatewayPicture(path, profile, dashboard).then(url => {
       if (live) setSrc(url)
     })
     return () => {
       live = false
     }
-  }, [path, profile, host])
+  }, [path, profile, dashboard, host])
   return src ? <PictureImage src={src} name={name} className={className} /> : <>{fallback}</>
 }

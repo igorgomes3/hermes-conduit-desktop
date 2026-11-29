@@ -29,7 +29,8 @@ export function setPictureHost(host: string): void {
 /** The dashboard pictures are kept for, so a picture shown across a switch asks the new one. */
 export const pictureHost = () => keptHost
 
-const pictureKey = (path: string, profile?: string) => `${keptHost}\0${profile ?? ''}\0${path}`
+/** `dashboard`: another combined dashboard's picture, read through its kept connection. */
+const pictureKey = (path: string, profile?: string, dashboard?: string) => `${keptHost}\0${dashboard ?? ''}\0${profile ?? ''}\0${path}`
 
 export function readDataUrlPath(path: string, profile?: string): string {
   const query = `path=${encodeURIComponent(path)}`
@@ -54,18 +55,25 @@ export function refused(error: unknown): boolean {
   return /\b(400|403|404|410|413|415)\b/.test(String((error as Error)?.message ?? error))
 }
 
-export function keptPicture(path: string, profile?: string): string | null | undefined {
-  return kept.get(pictureKey(path, profile))
+export function keptPicture(path: string, profile?: string, dashboard?: string): string | null | undefined {
+  return kept.get(pictureKey(path, profile, dashboard))
 }
 
-export function readGatewayPicture(path: string, profile?: string): Promise<string | null> {
-  const key = pictureKey(path, profile)
+/** Asks this dashboard, or another combined one through its kept connection (`dashboard`). */
+async function readDataUrl(path: string, profile?: string, dashboard?: string): Promise<unknown> {
+  if (!dashboard) return gateway.http('GET', readDataUrlPath(path, profile))
+  const outcome = await window.conduit.keptHttp(dashboard, readDataUrlPath(path, profile))
+  if (outcome.ok) return outcome.result
+  throw Object.assign(new Error(outcome.error), outcome.code === undefined ? {} : { code: outcome.code })
+}
+
+export function readGatewayPicture(path: string, profile?: string, dashboard?: string): Promise<string | null> {
+  const key = pictureKey(path, profile, dashboard)
   const known = kept.get(key)
   if (known !== undefined) return Promise.resolve(known)
   let read = reading.get(key)
   if (!read) {
-    read = gateway
-      .http('GET', readDataUrlPath(path, profile))
+    read = readDataUrl(path, profile, dashboard)
       .then(
         result => {
           const url = pictureDataUrl(result)

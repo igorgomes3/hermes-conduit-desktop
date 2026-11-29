@@ -29,7 +29,7 @@ protocols:
 extraResources:
   - from: resources
     to: .
-    filter: ['tray*.png', 'app-icon-*.png']
+    filter: ['tray*.png', 'app-icon-*.png', 'local-build']
 mac:
   category: public.app-category.productivity
   # An Icon Composer icon (issue 855): macOS 26 draws it in the Dock's dark,

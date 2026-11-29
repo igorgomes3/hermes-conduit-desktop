@@ -29,7 +29,7 @@ protocols:
 extraResources:
   - from: resources
     to: .
-    filter: ['tray*.png', 'app-icon-*.png']
+    filter: ['tray*.png', 'app-icon-*.png', 'local-build']
 mac:
   category: public.app-category.productivity
   # The dmg for people, the zip for the updater; names without the version, so

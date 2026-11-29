@@ -9,7 +9,7 @@
  */
 
 /** Why this copy doesn't update itself, or null when it does. */
-export type UpdatesOff = 'development' | 'store' | 'linux-package'
+export type UpdatesOff = 'development' | 'store' | 'linux-package' | 'local-fork'
 
 /** `error` is a failed check; `download-failed` keeps the version, and Try Again downloads it again. */
 export type UpdatePhase = 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error' | 'download-failed'

@@ -42,6 +42,8 @@ export function UpdatesSetting() {
         </p>
         {state.off === 'store' ? (
           <p className="meta">{t('The Microsoft Store keeps this copy up to date.')}</p>
+        ) : state.off === 'local-fork' ? (
+          <p className="meta">{t('This is a local build: updates are manual so your patches stay.')}</p>
         ) : state.off === 'linux-package' ? (
           <p className="meta">{t('This copy updates with the package manager it came from.')}</p>
         ) : state.off ? null : (

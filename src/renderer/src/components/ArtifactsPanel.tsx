@@ -470,7 +470,15 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
     const path = openablePath(item)
     return (
       <div key={item.id} className={`artifact-row${item.exists || item.keptPath ? '' : ' gone'}`}>
-        <button className="artifact-main" title={item.path ?? item.url} onClick={() => void open(item)}>
+        <button
+          className="artifact-main"
+          title={item.path ?? item.url}
+          onClick={event => {
+            // The thumbnail opens its picture over the window itself: not the panel's viewer too, under it.
+            if ((event.target as HTMLElement).closest?.('.picture-button')) return
+            void open(item)
+          }}
+        >
           <span className="artifact-thumb">
             {item.kind === 'image' && path ? (
               // Another dashboard's picture is read there, its badge standing in until it shows.
@@ -478,7 +486,8 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
                 path={path}
                 name={item.name}
                 className="artifact-picture"
-                profile={elsewhere(item) ? elsewhere(item)!.dashboardProfile : item.storeProfile}
+                // A far row's profile is that host's (its default when unnamed), never this window's.
+                profile={elsewhere(item) ? (elsewhere(item)!.dashboardProfile ?? 'default') : item.storeProfile}
                 dashboard={elsewhere(item)?.dashboard}
                 fallback={dashboardOf(item)?.badge ? <HostBadgeMark badge={dashboardOf(item)!.badge!} /> : <Icon name="image" />}
               />
@@ -531,8 +540,8 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
           ) : null}
           <button
             className="staged-remove"
-            aria-label={item.kind === 'link' ? t('Copy Link') : t('Copy Path')}
-            title={item.kind === 'link' ? t('Copy Link') : t('Copy Path')}
+            aria-label={item.path ? t('Copy Path') : t('Copy Link')}
+            title={item.path ? t('Copy Path') : t('Copy Link')}
             onClick={() => void navigator.clipboard.writeText(item.url ?? item.path ?? '')}
           >
             <Icon name="copy" />

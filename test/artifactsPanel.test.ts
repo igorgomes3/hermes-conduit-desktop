@@ -278,6 +278,7 @@ describe('the Artifacts page: pictures the phone shows (Eric, 2026-11-29)', () =
       }
     }
     const { host, root } = await render({
+      profile: 'furina',
       kept: [{ url: FAR, state: 'live' }],
       dashboards: [
         { url: 'https://here.example', name: 'Here', badge: null },
@@ -285,6 +286,8 @@ describe('the Artifacts page: pictures the phone shows (Eric, 2026-11-29)', () =
       ]
     })
     expect(host.querySelector('.artifact-thumb img')?.getAttribute('src')).toBe('data:image/png;base64,BBBB')
+    // Asked for in that host's default profile, not this window's.
+    expect(farPaths.filter(p => p.startsWith('/api/fs/read-data-url')).every(p => !p.includes('profile='))).toBe(true)
     act(() => root.unmount())
   })
 })

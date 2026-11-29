@@ -3520,6 +3520,8 @@ function Shell({
                       ? { id: item.sessionId, profile: item.storeProfile, title: item.sessionTitle, botChat: item.storeBotChat }
                       : { id: item.sessionId, profile: chatProfile ?? undefined, title: item.sessionTitle }
                   )
+                  // With the bots beside it, as Bots opens a Bot Chat.
+                  if (item.storeBotChat) setBotsSide(true)
                   setSection('chats')
                   showInChat(item.sessionId, item.messageId)
                 }}

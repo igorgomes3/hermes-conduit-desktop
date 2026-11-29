@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { t } from '@shared/i18n'
 
 import type { PromptRefineState } from '../state/promptRefine'
 
@@ -25,46 +26,46 @@ export function PromptRefineCard({ onAdopt, onDiscard, onTryAgain, state }: Prom
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [onDiscard])
 
-  const statusLabel = isWorking ? 'Refining with current model…' : isFailed ? 'Refinement failed' : 'Refined prompt ready'
+  const statusLabel = isWorking ? t('Refining with current model…') : isFailed ? t('Refinement failed') : t('Refined prompt ready')
 
   return (
-    <div aria-busy={isWorking} aria-label="Prompt refinement" className="prompt-refine" data-phase={state.status} role="region">
+    <div aria-busy={isWorking} aria-label={t('Prompt Refinement')} className="prompt-refine" data-phase={state.status} role="region">
       <div className="prompt-refine-head">
         <div className="prompt-refine-title-row">
-          <span>✦ Prompt Refinement</span>
+          <span>✦ {t('Prompt Refinement')}</span>
           <span aria-live="polite" className="prompt-refine-badge">
             {statusLabel}
           </span>
         </div>
-        <span className="prompt-refine-hint">Draft changes only on Adopt</span>
+        <span className="prompt-refine-hint">{t('Draft changes only on Adopt')}</span>
       </div>
       {isWorking ? (
         <div className="prompt-refine-box">
           {state.refined
-            ? `Regenerating refinement…\n\nPrevious suggestion:\n${state.refined}`
-            : 'Rewriting your draft while preserving mentions, commands, code, and scope…'}
+            ? `${t('Regenerating refinement…')}\n\n${t('Previous suggestion:')}\n${state.refined}`
+            : t('Rewriting your draft while preserving mentions, commands, code, and scope…')}
         </div>
       ) : null}
       {isReady ? (
         <div>
-          <div className="prompt-refine-label">Refined</div>
+          <div className="prompt-refine-label">{t('Refined')}</div>
           <div className="prompt-refine-box">{state.refined}</div>
         </div>
       ) : null}
-      {isFailed ? <div className="prompt-refine-error">{state.error || 'Could not refine the prompt. Try again or discard.'}</div> : null}
+      {isFailed ? <div className="prompt-refine-error">{state.error || t('Could not refine the prompt. Try again or discard.')}</div> : null}
       <div>
-        <div className="prompt-refine-label">Original draft</div>
+        <div className="prompt-refine-label">{t('Original draft')}</div>
         <div className="prompt-refine-original">{state.original}</div>
       </div>
       <div className="prompt-refine-actions">
         <button className="prompt-refine-action" onClick={onDiscard} type="button">
-          Discard
+          {t('Discard')}
         </button>
         <button className="prompt-refine-action" disabled={isWorking} onClick={onTryAgain} type="button">
-          Try again
+          {t('Try again')}
         </button>
         <button className="prompt-refine-action prompt-refine-primary" disabled={!isReady || !state.refined} onClick={onAdopt} type="button">
-          Adopt
+          {t('Adopt')}
         </button>
       </div>
     </div>

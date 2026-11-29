@@ -172,7 +172,7 @@ export function Composer({
       try {
         const refined = (await refine(draft, instructions)).trim()
         if (refineRequest.current !== requestId) return
-        if (!refined) throw new Error('Model returned an empty refinement.')
+        if (!refined) throw new Error(t('Model returned an empty refinement.'))
         setRefineState({ status: 'ready', original: draft, refined, error: '' })
       } catch (error) {
         if (refineRequest.current !== requestId) return
@@ -180,7 +180,7 @@ export function Composer({
           status: 'failed',
           original: draft,
           refined: '',
-          error: error instanceof Error ? error.message : typeof error === 'string' ? error : 'Refinement request failed.'
+          error: error instanceof Error ? error.message : typeof error === 'string' ? error : t('Refinement request failed.')
         })
       } finally {
         if (refineRequest.current === requestId) refineWorking.current = false

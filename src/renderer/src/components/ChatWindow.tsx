@@ -1,5 +1,7 @@
 import { drawChatScale } from '../state/chatScale'
 import { applyScale, nextScale, readScale, scaleFromStorage, scaleStep, shortcutFor, wheelSteps } from '../state/shortcuts'
+import { hotkeyRecording } from '../state/hotkeyRecording'
+import { isLiveCallKey } from '../state/liveCallKey'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { t } from '@shared/i18n'
 import type { ChatWindowRequest, ConnectionStatus } from '@shared/ipc'
@@ -345,16 +347,31 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
   const [callAskedTick, setCallAskedTick] = useState(0)
   const callingNow = useRef(calling)
   callingNow.current = calling
+  const askCall = useRef(() => undefined)
+  askCall.current = () => {
+    if (callingNow.current) return
+    callAsked.current = true
+    setCallAskedTick(n => n + 1)
+  }
   useEffect(() => {
     if (!docked && !callWindow) return
     return window.conduit.onMenu(action => {
-      if (action === 'live-call') {
-        if (callingNow.current) return
-        callAsked.current = true
-        setCallAskedTick(n => n + 1)
-      } else if (action === 'end-call') endCallRef.current()
+      if (action === 'live-call') askCall.current()
+      else if (action === 'end-call') endCallRef.current()
     })
   }, [docked, callWindow])
+  // The focused window's own key: Wayland may refuse the global shortcut, and a docked chat's webview or a call
+  // window never hands the key to the main window. Same action as the IPC above.
+  useEffect(() => {
+    if (!calls) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!isLiveCallKey(event, hotkeyRecording())) return
+      event.preventDefault()
+      askCall.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [calls])
   useEffect(() => {
     if (!callAsked.current || !connected) return
     callAsked.current = false

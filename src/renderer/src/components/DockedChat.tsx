@@ -6,7 +6,7 @@ import { IPC, type ChatWindowRequest } from '@shared/ipc'
 export type DockedChat = ChatWindowRequest & { host: string }
 
 /** What the main window uses of Electron's <webview>: telling its page something. */
-export type DockedFrame = HTMLElement & { send(channel: string, ...args: unknown[]): void }
+export type DockedFrame = HTMLElement & { send(channel: string, ...args: unknown[]): Promise<void> | void }
 
 /** Tells the docked chat's page whether Chats is on screen, so it notifies while it isn't. */
 export function tellDockedShown(frame: DockedFrame | null, shown: boolean): void {
@@ -17,12 +17,15 @@ export function tellDockedShown(frame: DockedFrame | null, shown: boolean): void
   }
 }
 
-/** Tells the docked chat's page the Live call shortcut points at it: it starts the call in its own chat. */
-export function tellDockedLiveCall(frame: DockedFrame | null): void {
+/** Tells the docked chat's page the Live call shortcut points at it: it starts the call in its own chat. False when the page isn't there. */
+export async function tellDockedLiveCall(frame: DockedFrame | null): Promise<boolean> {
+  if (!frame) return false
   try {
-    frame?.send(IPC.menu, 'live-call')
+    await frame.send(IPC.menu, 'live-call')
+    return true
   } catch {
-    // Not attached yet: nothing to start.
+    // Not attached yet: the page's own key listener can still start it when it has focus.
+    return false
   }
 }
 

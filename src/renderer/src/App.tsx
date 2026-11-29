@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { gateway } from './gateway'
 import { hotkeyRecording } from './state/hotkeyRecording'
 import { liveCallTarget } from './state/liveCallTarget'
+import { isLiveCallKey } from './state/liveCallKey'
 import { draftAgents, type OwnHermesBot } from './state/roomDrafts'
 import { arrange, farBotFor, mixedTiles, orderedBots, useBotOrder, useMixedBotOrder, useSyncedOrder, type MixedTile } from './state/botOrder'
 import { STATUS_PATH as PLUGIN_STATUS_PATH, pluginStatus } from './state/plugin'
@@ -910,14 +911,16 @@ function Shell({
       chatCall.start()
     } else if (target === 'docked') {
       window.conduit.window.show()
-      tellDockedLiveCall(dockedFrame.current)
+      void tellDockedLiveCall(dockedFrame.current).then(sent => {
+        if (!sent) void tell(t('That didn’t reach the chat. Try again.'))
+      })
     } else startWindowCall()
   }
   // A focused-window fallback for the Live Call shortcut: Wayland may refuse Electron's global shortcut,
   // and Ctrl/` is already the terminal toggle. It follows the same place the shortcut does.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || event.isComposing || hotkeyRecording() || event.altKey || !(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== 'l') return
+      if (!isLiveCallKey(event, hotkeyRecording())) return
       event.preventDefault()
       startLiveCall()
     }

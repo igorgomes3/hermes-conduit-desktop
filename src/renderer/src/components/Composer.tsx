@@ -234,24 +234,30 @@ export function Composer({
   const [refineState, setRefineState] = useState<PromptRefineState | null>(null)
   const refineRequest = useRef(0)
   const refineWorking = useRef(false)
+  /** The draft this card belongs to; a switch invalidates the answer before it can land in another chat. */
+  const refineStoreKey = useRef<string | null>(null)
+  const refineOrigin = useRef<string | null>(null)
   const runRefine = useCallback(
     async (previousRefined = '', draftOverride?: string) => {
       if (!refine || refineWorking.current || disabled) return
+      const startedKey = refineStoreKey.current
+      if (!startedKey) return
       const draft = draftOverride ?? text
       if (!draft.trim()) return
       const requestId = ++refineRequest.current
       refineWorking.current = true
+      refineOrigin.current = startedKey
       setRefineState({ status: 'working', original: draft, refined: previousRefined, error: '' })
       const instructions = previousRefined
         ? `${PROMPT_REFINE_INSTRUCTIONS}\n\nYou previously suggested the rewrite below, and the user asked to try again. Produce a genuinely different improved phrasing while still obeying every rule above:\n${previousRefined}`
         : PROMPT_REFINE_INSTRUCTIONS
       try {
         const refined = (await refine(draft, instructions)).trim()
-        if (refineRequest.current !== requestId) return
+        if (refineRequest.current !== requestId || refineStoreKey.current !== startedKey) return
         if (!refined) throw new Error(t('Model returned an empty refinement.'))
         setRefineState({ status: 'ready', original: draft, refined, error: '' })
       } catch (error) {
-        if (refineRequest.current !== requestId) return
+        if (refineRequest.current !== requestId || refineStoreKey.current !== startedKey) return
         setRefineState({
           status: 'failed',
           original: draft,
@@ -267,12 +273,18 @@ export function Composer({
   const discardRefine = () => {
     refineRequest.current += 1
     refineWorking.current = false
+    refineOrigin.current = null
     setRefineState(null)
     area.current?.focus()
   }
   const adoptRefine = () => {
     const refined = refineState?.refined
     if (!refined) return
+    // A card from the chat left behind never replaces this draft, even with the same words.
+    if (refineOrigin.current !== refineStoreKey.current) {
+      setRefineState(null)
+      return
+    }
     // The draft changed while the model worked: adopting now would throw those words away.
     if (text !== refineState.original) {
       setNotice(t('The draft changed while it was being refined. Refine it again to use the new text.'))
@@ -314,6 +326,23 @@ export function Composer({
   const host = useContext(SummaryHost)
   const promptCacheShown = usePromptCacheInComposer()
   const storeKey = draftStoreKey(host, draftKey ?? focusKey)
+  refineStoreKey.current = storeKey
+  // A draft switch discards the card and invalidates a refinement still on its way to the old one.
+  useEffect(() => {
+    refineRequest.current += 1
+    refineWorking.current = false
+    refineOrigin.current = null
+    setRefineState(null)
+  }, [storeKey])
+  // The composer going away (a chat window closing) ignores a refinement that answers later.
+  useEffect(
+    () => () => {
+      refineRequest.current += 1
+      refineWorking.current = false
+      refineOrigin.current = null
+    },
+    []
+  )
   const shownDraft = useRef<ComposerDraft>({ text: '', attachments: [], replyTo: null })
   shownDraft.current = { text, attachments, replyTo }
   const shownKey = useRef(storeKey)

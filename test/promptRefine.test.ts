@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { PROMPT_REFINE_INSTRUCTIONS, isPromptRefineShortcut, promptRefineParams } from '../src/renderer/src/state/promptRefine'
+import { PROMPT_REFINE_INSTRUCTIONS, isPromptRefineShortcut, promptRefineParams, promptRefineSession } from '../src/renderer/src/state/promptRefine'
 
 describe('prompt refinement', () => {
   it('claims Ctrl/Cmd+Shift+E and nothing broader', () => {
@@ -32,5 +32,13 @@ describe('prompt refinement', () => {
       temperature: 0.3,
       max_tokens: 1024
     })
+  })
+
+  it('keeps a live session only for its own chat and profile', () => {
+    const chat = { storedId: 'chat-a', liveId: 'live-a', profile: 'hoshino' }
+    expect(promptRefineSession(chat, { id: 'chat-a', profile: 'hoshino' })).toBe('live-a')
+    expect(promptRefineSession(chat, { id: 'chat-b', profile: 'hoshino' })).toBeUndefined()
+    expect(promptRefineSession(chat, { id: 'chat-a', profile: 'other' })).toBeUndefined()
+    expect(promptRefineSession({ storedId: null, liveId: null }, { id: null })).toBeUndefined()
   })
 })

@@ -14,6 +14,7 @@ import { useCommands } from '../state/useCommands'
 import { useAgents } from '../state/useAgents'
 import { useChatTasks } from '../state/useChatTasks'
 import { useReplySpeeds } from '../state/useReplySpeeds'
+import { requestPromptRefinement } from '../state/promptRefineRequest'
 import { usePredictions } from '../state/usePredictions'
 import { SummaryHost } from '../state/useStepSummaries'
 import { chatDraft } from '../state/composerDrafts'
@@ -643,6 +644,12 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
   )
   sendRef.current = onSend
 
+  // The composer's prompt refinement: one shot for this window's chat, its profile and live session.
+  const refineDraft = useCallback(
+    (draft: string, instructions: string) => requestPromptRefinement({ profile, sessionId: chat.liveId, draft, instructions }),
+    [profile, chat.liveId]
+  )
+
   // A window's chat has no list row beside it, so its header's menu (issue 448) renames and deletes it here. A bot's
   // one chat and a workstream keep their names and aren't deleted from a list either; a docked chat is its dashboard's.
   const storedId = chat.storedId ?? (request.fresh ? null : request.id)
@@ -868,6 +875,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
           disabled={!connected}
           model={chat.model ?? defaultModel}
           cwd={chat.cwd}
+          refine={refineDraft}
           onSend={onSend}
           replies={predictions.replies}
           onDraftPause={predictions.askDraft}

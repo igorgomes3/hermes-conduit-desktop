@@ -144,6 +144,7 @@ import { PlanDock } from './components/PlanDock'
 import { BackgroundWorkDock } from './components/BackgroundWorkDock'
 import { useChatTasks } from './state/useChatTasks'
 import { useReplySpeeds } from './state/useReplySpeeds'
+import { requestPromptRefinement } from './state/promptRefineRequest'
 import type { TaskFocus } from './components/KanbanBoard'
 import { ControlDock } from './components/ControlDock'
 import { useAgents } from './state/useAgents'
@@ -1270,6 +1271,12 @@ function Shell({
   const [drafting, setDrafting] = useState(false)
   const followedUp = useFollowUps(transcriptStore, connected && !calling ? (chat.liveId ?? undefined) : undefined, selected.profile, !drafting)
   const predictions = usePredictions(transcriptStore, connected && !calling ? (chat.liveId ?? undefined) : undefined)
+  // The composer's prompt refinement: one shot for the open chat's profile and live session.
+  const refineDraft = useCallback(
+    (draft: string, instructions: string) =>
+      requestPromptRefinement({ profile: selected.profile, sessionId: chat.liveId, draft, instructions }),
+    [selected.profile, chat.liveId]
+  )
   // Hermes may have changed the goal, loop or heartbeat: a turn ended or a command answered.
   const outputs = useTranscriptValue(transcriptStore, state => state.items.filter(item => item.kind === 'output').length)
   const controlPulse = turnsDone + outputs
@@ -3605,6 +3612,7 @@ function Shell({
                 model={chat.model ?? defaultModel}
                 cwd={chat.cwd}
                 project={projectChip}
+                refine={refineDraft}
                 onSend={onSend}
                 replies={predictions.replies}
                 onDraftPause={predictions.askDraft}

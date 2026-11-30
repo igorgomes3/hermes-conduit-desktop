@@ -12,7 +12,8 @@ import { useRecorder } from '../state/useRecorder'
 import { blobToBase64, durationLabel, transcribe, voiceFileName, voicePromptText } from '../state/voice'
 import { sendDidNotGo, suggestCommands, type SlashCommand } from '../state/slash'
 import { INSTRUCTIONS_EVENT, TAP_GUARD_MS, askable, instructionsKey, pauseDelay, type DraftGuesses } from '../state/predictive'
-import { composerDrafts, draftStoreKey, joinDrafts, sameDraftTab, type ComposerDraft } from '../state/composerDrafts'
+import { composerDrafts, draftStoreKey, joinDrafts, sameDraftTab, isEmptyDraft, type ComposerDraft } from '../state/composerDrafts'
+import { PROMPT_REFINE_INSTRUCTIONS, isPromptRefineShortcut, type PromptRefineState } from '../state/promptRefine'
 import { SummaryHost } from '../state/useStepSummaries'
 import { ClipInbox, indexedClipStore, keepsAfter, memoryClipStore, withRetries, type DictationClip } from '../state/dictationClips'
 import { botMentionChoices, filterMentionChoices, insertingMention, mentionQueryAt, mentionTag, type MentionChoice } from '../state/botMentions'
@@ -20,6 +21,7 @@ import type { Bot } from '../state/bots'
 import { carriesReply, excerpt, insertQuote, replyEnvelope, type QuoteRequest, type ReplyReference } from '../state/quote'
 import { ask } from '../state/dialogs'
 import { FileViewer } from './FileViewer'
+import { PromptRefineCard } from './PromptRefineCard'
 import { replySpeedLabel, replySpeedSpoken } from '../state/replySpeeds'
 import type { ComposerReplySpeed } from '../state/useReplySpeeds'
 import { Spinner } from './Spinner'
@@ -56,6 +58,8 @@ interface Props {
   project?: { label: string; open: boolean; onPick: (chip: DOMRect) => void }
   /** Sends the message. A promise of false means it didn't go: its words, files and reply come back to the draft. */
   onSend: (text: string, attachments: StagedAttachment[]) => void | Promise<boolean | string | void>
+  /** Refines the draft with the chat's model; the draft only changes on Adopt. */
+  refine?: (draft: string, instructions: string) => Promise<string>
   onStop: () => void
   focusKey: string
   /** Which chat's draft this is: words, files and a reply wait here for that chat until sent. Defaults to `focusKey`. */
@@ -142,6 +146,7 @@ export function Composer({
   cwd,
   project,
   onSend,
+  refine,
   onStop,
   focusKey,
   draftKey,
@@ -226,6 +231,62 @@ export function Composer({
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
+  const [refineState, setRefineState] = useState<PromptRefineState | null>(null)
+  const refineRequest = useRef(0)
+  const refineWorking = useRef(false)
+  const runRefine = useCallback(
+    async (previousRefined = '', draftOverride?: string) => {
+      if (!refine || refineWorking.current || disabled) return
+      const draft = draftOverride ?? text
+      if (!draft.trim()) return
+      const requestId = ++refineRequest.current
+      refineWorking.current = true
+      setRefineState({ status: 'working', original: draft, refined: previousRefined, error: '' })
+      const instructions = previousRefined
+        ? `${PROMPT_REFINE_INSTRUCTIONS}\n\nYou previously suggested the rewrite below, and the user asked to try again. Produce a genuinely different improved phrasing while still obeying every rule above:\n${previousRefined}`
+        : PROMPT_REFINE_INSTRUCTIONS
+      try {
+        const refined = (await refine(draft, instructions)).trim()
+        if (refineRequest.current !== requestId) return
+        if (!refined) throw new Error(t('Model returned an empty refinement.'))
+        setRefineState({ status: 'ready', original: draft, refined, error: '' })
+      } catch (error) {
+        if (refineRequest.current !== requestId) return
+        setRefineState({
+          status: 'failed',
+          original: draft,
+          refined: '',
+          error: error instanceof Error ? error.message : typeof error === 'string' ? error : t('Refinement request failed.')
+        })
+      } finally {
+        if (refineRequest.current === requestId) refineWorking.current = false
+      }
+    },
+    [disabled, refine, text]
+  )
+  const discardRefine = () => {
+    refineRequest.current += 1
+    refineWorking.current = false
+    setRefineState(null)
+    area.current?.focus()
+  }
+  const adoptRefine = () => {
+    const refined = refineState?.refined
+    if (!refined) return
+    // The draft changed while the model worked: adopting now would throw those words away.
+    if (text !== refineState.original) {
+      setNotice(t('The draft changed while it was being refined. Refine it again to use the new text.'))
+      return
+    }
+    setText(refined)
+    setRefineState(null)
+    refineWorking.current = false
+    requestAnimationFrame(() => area.current?.focus())
+  }
+  const retryRefine = () => {
+    if (!refineState) return
+    void runRefine(refineState.refined, text.trim() ? text : refineState.original)
+  }
   const picker = useRef<HTMLInputElement>(null)
   const focusTimer = useRef<number | null>(null)
   const recorder = useRecorder()
@@ -817,6 +878,11 @@ export function Composer({
     // ⌘Enter while it records is the voice message's, answered by the recording's own listener (state/recordKey.ts),
     // before an open suggestion list could take it too.
     if (recorder.recording && canAttach && sendsVoice(event.nativeEvent, onMac())) return
+    if (refine && !disabled && !event.nativeEvent.isComposing && isPromptRefineShortcut(event)) {
+      event.preventDefault()
+      void runRefine()
+      return
+    }
     if (pickedTag && !event.nativeEvent.isComposing) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
@@ -944,6 +1010,9 @@ export function Composer({
             </button>
           ))}
         </div>
+      ) : null}
+      {refineState ? (
+        <PromptRefineCard state={refineState} onDiscard={discardRefine} onTryAgain={retryRefine} onAdopt={adoptRefine} />
       ) : null}
       <div className={`composer${dragging ? ' dropping' : ''}`}>
         {dragging ? (

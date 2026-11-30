@@ -18,7 +18,13 @@ export function PromptRefineCard({ onAdopt, onDiscard, onTryAgain, state }: Prom
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onDiscard()
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
+      // Only the card and its composer own this Escape: anywhere else it belongs to Stop, a sheet or the page.
+      const active = document.activeElement
+      if (!(active instanceof Element) || !active.closest('.prompt-refine, .composer')) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      onDiscard()
     }
 
     window.addEventListener('keydown', onKeyDown, true)
@@ -26,7 +32,7 @@ export function PromptRefineCard({ onAdopt, onDiscard, onTryAgain, state }: Prom
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [onDiscard])
 
-  const statusLabel = isWorking ? t('Refining with current model…') : isFailed ? t('Refinement failed') : t('Refined prompt ready')
+  const statusLabel = isWorking ? t('Refining…') : isFailed ? t('Refinement failed') : t('Refined prompt ready')
 
   return (
     <div aria-busy={isWorking} aria-label={t('Prompt Refinement')} className="prompt-refine" data-phase={state.status} role="region">

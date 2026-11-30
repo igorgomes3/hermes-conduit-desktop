@@ -19,6 +19,7 @@ import { useCommands } from '../state/useCommands'
 import { useAgents } from '../state/useAgents'
 import { useChatTasks } from '../state/useChatTasks'
 import { useReplySpeeds } from '../state/useReplySpeeds'
+import { promptRefineSession } from '../state/promptRefine'
 import { requestPromptRefinement } from '../state/promptRefineRequest'
 import { usePredictions } from '../state/usePredictions'
 import { SummaryHost } from '../state/useStepSummaries'
@@ -761,8 +762,12 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
 
   // The composer's prompt refinement: one shot for this window's chat, its profile and live session.
   const refineDraft = useCallback(
-    (draft: string, instructions: string) => requestPromptRefinement({ profile, sessionId: chat.liveId, draft, instructions }),
-    [profile, chat.liveId]
+    (draft: string, instructions: string) => {
+      const targetId = chat.storedId ?? (request.fresh ? null : request.id)
+      const sessionId = promptRefineSession(chat, { id: targetId, profile })
+      return requestPromptRefinement({ profile: sessionId ? chat.profile ?? profile : profile, sessionId, draft, instructions })
+    },
+    [profile, request.id, request.fresh, chat.storedId, chat.liveId, chat.profile]
   )
 
   // A window's chat has no list row beside it, so its header's menu (issue 448, desktop issue 1244) has the row's lines

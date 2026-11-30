@@ -59429,20 +59429,20 @@
     "zh-Hans": "提示词润色",
     "zh-Hant": "提示詞潤飾"
   },
-  "Refining with current model…": {
-    "de": "Wird mit dem aktuellen Modell verfeinert…",
-    "es": "Perfeccionando con el modelo actual…",
-    "fr": "Raffinement avec le modèle actuel…",
-    "id": "Menyempurnakan dengan model saat ini…",
-    "it": "Perfezionamento con il modello attuale…",
-    "ja": "現在のモデルで推敲中…",
-    "ko": "현재 모델로 다듬는 중…",
-    "pl": "Ulepszanie bieżącym modelem…",
-    "pt-BR": "Refinando com o modelo atual…",
-    "ru": "Улучшение текущей моделью…",
-    "tr": "Geçerli modelle iyileştiriliyor…",
-    "zh-Hans": "正在用当前模型润色…",
-    "zh-Hant": "正在用目前模型潤飾…"
+  "Refining…": {
+    "de": "Wird verfeinert…",
+    "es": "Refinando…",
+    "fr": "Raffinement…",
+    "id": "Menyempurnakan…",
+    "it": "Perfezionamento…",
+    "ja": "推敲中…",
+    "ko": "다듬는 중…",
+    "pl": "Ulepszanie…",
+    "pt-BR": "Refinando…",
+    "ru": "Улучшение…",
+    "tr": "İyileştiriliyor…",
+    "zh-Hans": "正在润色…",
+    "zh-Hant": "正在潤飾…"
   },
   "Refinement failed": {
     "de": "Verfeinerung fehlgeschlagen",

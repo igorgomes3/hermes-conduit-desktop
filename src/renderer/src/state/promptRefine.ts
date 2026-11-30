@@ -29,6 +29,26 @@ export function isPromptRefineShortcut(event: {
   return (event.metaKey || event.ctrlKey) && !event.altKey && event.shiftKey && event.key.toLowerCase() === 'e'
 }
 
+/** The chat state the one-shot call reads its live session from (useChat's OpenChat). */
+export interface PromptRefineChat {
+  storedId: string | null
+  liveId: string | null
+  /** The profile the live session was opened in; the pick's profile can be one render ahead. */
+  profile?: string
+}
+
+/**
+ * The live session to send with a refinement, only while it is the target
+ * chat's and its owner profile's: after a chat or profile pick useChat may
+ * still hold the last chat's live id for a render, and sending it would ask
+ * the wrong conversation.
+ */
+export function promptRefineSession(chat: PromptRefineChat, target: { id: string | null; profile?: string }): string | undefined {
+  const sameChat = chat.storedId === target.id
+  const sameProfile = (chat.profile ?? 'default') === (target.profile ?? 'default')
+  return sameChat && sameProfile ? chat.liveId ?? undefined : undefined
+}
+
 /** What the composer's one-shot refinement needs of its chat. */
 export interface PromptRefineRequest {
   profile?: string

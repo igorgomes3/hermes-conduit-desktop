@@ -41,4 +41,11 @@ describe('prompt refinement', () => {
     expect(promptRefineSession(chat, { id: 'chat-a', profile: 'other' })).toBeUndefined()
     expect(promptRefineSession({ storedId: null, liveId: null }, { id: null })).toBeUndefined()
   })
+
+  it('takes a compacted ancestor as the chat useChat opened', () => {
+    const compacted = { storedId: 'resolved-id', requestedId: 'ancestor-id', liveId: 'live-b', profile: 'hoshino' }
+    expect(promptRefineSession(compacted, { id: 'ancestor-id', profile: 'hoshino' })).toBe('live-b')
+    expect(promptRefineSession(compacted, { id: 'resolved-id', profile: 'hoshino' })).toBe('live-b')
+    expect(promptRefineSession(compacted, { id: 'other-id', profile: 'hoshino' })).toBeUndefined()
+  })
 })

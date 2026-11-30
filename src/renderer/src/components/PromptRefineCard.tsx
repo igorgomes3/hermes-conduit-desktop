@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import type { KeyboardEvent } from 'react'
 import { t } from '@shared/i18n'
 
 import type { PromptRefineState } from '../state/promptRefine'
@@ -16,26 +16,17 @@ export function PromptRefineCard({ onAdopt, onDiscard, onTryAgain, state }: Prom
   const isReady = state.status === 'ready'
   const isFailed = state.status === 'failed'
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
-      // Only the card and its composer own this Escape: anywhere else it belongs to Stop, a sheet or the page.
-      const active = document.activeElement
-      if (!(active instanceof Element) || !active.closest('.prompt-refine, .composer')) return
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      onDiscard()
-    }
-
-    window.addEventListener('keydown', onKeyDown, true)
-
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [onDiscard])
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented || event.repeat) return
+    event.preventDefault()
+    event.stopPropagation()
+    onDiscard()
+  }
 
   const statusLabel = isWorking ? t('Refining…') : isFailed ? t('Refinement failed') : t('Refined prompt ready')
 
   return (
-    <div aria-busy={isWorking} aria-label={t('Prompt Refinement')} className="prompt-refine" data-phase={state.status} role="region">
+    <div aria-busy={isWorking} aria-label={t('Prompt Refinement')} className="prompt-refine" data-phase={state.status} onKeyDown={onKeyDown} role="region">
       <div className="prompt-refine-head">
         <div className="prompt-refine-title-row">
           <span>✦ {t('Prompt Refinement')}</span>

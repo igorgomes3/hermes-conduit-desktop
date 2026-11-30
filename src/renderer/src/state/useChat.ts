@@ -411,6 +411,8 @@ interface ChatInfo {
 export interface OpenChat {
   /** The stored id (the chat list's), once there is one. */
   storedId: string | null
+  /** The stored id this chat was opened from; a compacted ancestor can resolve to a newer stored id. */
+  requestedId?: string | null
   /** The live id the gateway's events carry. */
   liveId: string | null
   /**
@@ -550,7 +552,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     [flushDeltas, dispatchNow]
   )
   useEffect(() => () => cancelFrame(), [])
-  const [chat, setChat] = useState<OpenChat>({ storedId, liveId: null })
+  const [chat, setChat] = useState<OpenChat>({ storedId, liveId: null, requestedId: storedId })
   // Wherever a resume or a new chat lands the live session (an open, a re-read, a reaped runtime's resume, a first
   // send), a question dismissed beside another chat finds its card by it (expiredQuestions).
   useEffect(() => noteChatSession(chat.storedId, chat.liveId), [chat.storedId, chat.liveId])
@@ -690,7 +692,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     wanted.current = null
     olderLoading.current = null
     setLoadingOlder(false)
-    setChat({ storedId, liveId: null, ...(!storedId && folder ? { cwd: folder } : {}), ...(draftKey !== null ? draftOverrides.current : {}) })
+    setChat({ storedId, liveId: null, requestedId: storedId, ...(!storedId && folder ? { cwd: folder } : {}), ...(draftKey !== null ? draftOverrides.current : {}) })
     setError(null)
     setChatGone(false)
     if (!storedId) {
@@ -743,6 +745,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
         setChat({
           storedId: result.stored_session_id ?? storedId,
           liveId: result.session_id,
+          requestedId: storedId,
           profile,
           title: result.info?.title,
           ...chatSettings(result.info),

@@ -1215,6 +1215,12 @@ export function Composer({
         onDragOver={onReferenceDragOver}
         onDragLeave={onReferenceDragLeave}
         onDrop={onReferenceDrop}
+        onKeyDown={event => {
+          if (!refineState || event.key !== 'Escape' || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          event.stopPropagation()
+          discardRefine()
+        }}
       >
         {dragging || draggingReference ? (
           <div className="drop-hint">

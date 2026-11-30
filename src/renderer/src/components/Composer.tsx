@@ -807,7 +807,15 @@ export function Composer({
       {refineState ? (
         <PromptRefineCard state={refineState} onDiscard={discardRefine} onTryAgain={retryRefine} onAdopt={adoptRefine} />
       ) : null}
-      <div className={`composer${dragging ? ' dropping' : ''}`}>
+      <div
+        className={`composer${dragging ? ' dropping' : ''}`}
+        onKeyDown={event => {
+          if (!refineState || event.key !== 'Escape' || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          event.stopPropagation()
+          discardRefine()
+        }}
+      >
         {dragging ? (
           <div className="drop-hint">
             <Icon name="paperclip" />

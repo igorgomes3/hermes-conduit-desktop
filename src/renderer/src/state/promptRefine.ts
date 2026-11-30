@@ -32,6 +32,8 @@ export function isPromptRefineShortcut(event: {
 /** The chat state the one-shot call reads its live session from (useChat's OpenChat). */
 export interface PromptRefineChat {
   storedId: string | null
+  /** The stored id the chat was opened from, when useChat resolved a compacted ancestor to a newer one. */
+  requestedId?: string | null
   liveId: string | null
   /** The profile the live session was opened in; the pick's profile can be one render ahead. */
   profile?: string
@@ -41,10 +43,12 @@ export interface PromptRefineChat {
  * The live session to send with a refinement, only while it is the target
  * chat's and its owner profile's: after a chat or profile pick useChat may
  * still hold the last chat's live id for a render, and sending it would ask
- * the wrong conversation.
+ * the wrong conversation. A compacted ancestor opens as a newer stored id,
+ * so the id useChat was asked for counts as the target too.
  */
 export function promptRefineSession(chat: PromptRefineChat, target: { id: string | null; profile?: string }): string | undefined {
-  const sameChat = chat.storedId === target.id
+  const openedId = chat.requestedId ?? chat.storedId
+  const sameChat = openedId === target.id || chat.storedId === target.id
   const sameProfile = (chat.profile ?? 'default') === (target.profile ?? 'default')
   return sameChat && sameProfile ? chat.liveId ?? undefined : undefined
 }

@@ -428,8 +428,9 @@ export function newNoteKey(): string {
  * older page is found by the id order all the same: the note goes after the
  * last drawn row older than it, above the drawn window when there is none,
  * never at the end among newer turns (desktop#1325).
+>>>>>>> 2a59c87 (fix(notes): place an old answer above the page, not latest)
  */
-export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[], olderMayExist = false, includePending = false): TranscriptState {
+export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[], includePending = false): TranscriptState {
   // A waiting line kept in the transcript of a chat left open is settled by the answer kept for it:
   // the reopen draws the answer, never the old queue receipt too. The reserved key matches even when
   // an old copy didn't carry the job.
@@ -479,8 +480,10 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
     const found = afterKey === undefined || afterKey === null ? undefined : at.get(afterKey)
     // A compaction stores its kept rows under new ids: place the note by the old row's words, then by its id.
     const bySays = found === undefined && note.afterSays !== undefined ? says.get(note.afterSays) : undefined
+    // An anchor older than every drawn row belongs above the page, not at its end: an old /bg answer
+    // must not become the newest card again after every catch-up.
     const byId =
-      found === undefined && bySays === undefined && !olderMayExist && afterKey !== null && afterKey !== undefined
+      found === undefined && bySays === undefined && afterKey !== null && afterKey !== undefined
         ? afterRowId(base, afterKey)
         : null
     // A note with no row of its own (a command typed into a running turn, a completion that came while another chat showed): its time places it.

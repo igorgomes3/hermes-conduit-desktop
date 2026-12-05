@@ -814,7 +814,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
         setOlder(olderAt)
         // The chat's own notes, which Hermes' rows never hold (issue 3394).
         const noteKeys = [...new Set([storedId, result.stored_session_id ?? storedId])].map(id => keyOf(id, profile, host))
-        for (const key of noteKeys) state = withChatNotes(state, chatNotes(key), olderAt?.more === true)
+        for (const key of noteKeys) state = withChatNotes(state, chatNotes(key))
         state = withPendingBackgroundJobs(state, noteKeys)
         state = withInflight(state, result)
         state = withPendingConnection(state, result)
@@ -1145,7 +1145,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       // The notes drawn now, and any kept for the chat, stay: Hermes' rows never hold them (issue 3394).
       rememberChatNotes(keyOf(stored, profile, host), transcriptRef.current)
       const noteKeys = [...new Set([stored, result.stored_session_id ?? stored])].map(id => keyOf(id, profile, host))
-      for (const key of noteKeys) state = withChatNotes(state, chatNotes(key), olderAt?.more === true)
+      for (const key of noteKeys) state = withChatNotes(state, chatNotes(key))
       state = withPendingBackgroundJobs(state, noteKeys)
       state = withInflight(state, result)
       state = withPendingConnection(state, result)

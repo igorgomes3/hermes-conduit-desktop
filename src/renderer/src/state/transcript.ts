@@ -200,6 +200,8 @@ export interface OutputItem {
   after?: string | null
   /** What that row said, when a compaction re-stored it under another id (chatNotes.ts). */
   afterSays?: string
+  /** Drawn from the chat's kept notes, not printed live: an older page may move it beside its row (chatNotes.ts). */
+  kept?: true
 }
 
 /** A self-improvement review Hermes ran after a turn: what it saved to memory or skills. */

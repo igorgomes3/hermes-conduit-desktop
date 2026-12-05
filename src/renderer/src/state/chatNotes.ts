@@ -484,9 +484,9 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
   // A long-chat notice stays above the notes, as prependOlder expects it to lead.
   const top = base.items[0]?.key === 'long-chat' ? 0 : -1
   const end = base.items.length - 1
-  // A note with no place stays before the reply or reasoning still streaming, so its next delta
-  // grows the same balloon instead of opening another one.
-  const streamingAt = base.items.findLastIndex(item => (item.kind === 'assistant' || item.kind === 'thinking') && item.streaming)
+  // A note with no place stays before both the reply and its reasoning still streaming, so their
+  // next deltas grow the same balloons instead of opening another one.
+  const streamingAt = base.items.findIndex(item => (item.kind === 'assistant' || item.kind === 'thinking') && item.streaming)
   const tail = streamingAt === -1 ? end : Math.max(top, streamingAt - 1)
   let floor = top
   for (const note of missing) {

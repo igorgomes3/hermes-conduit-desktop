@@ -79,12 +79,25 @@ for (const key of [...PENDING_TEXTS]) {
 /** A side agent's waiting line: drawn while it runs, never kept, so a finished job leaves no queue receipt behind. */
 const isPendingNote = (note: Pick<ChatNote, 'text' | 'pending'>) => note.pending === true || PENDING_TEXTS.has(note.text)
 
+/** A note whose whole body is one of the shipped waiting lines. */
+const isPendingText = (text: string) => PENDING_TEXTS.has(text)
+
 /** The job a note belongs to, from its field or an old `[bg bg_x]` header. */
 const jobOf = (note: Pick<ChatNote, 'text' | 'job'>): string | null => note.job ?? backgroundNoteId(note.text) ?? null
 
-/** An old background answer's header (`[bg bg_x]`) is bookkeeping, not part of the answer. */
-export function backgroundAnswerText(text: string): string {
-  return text.replace(/^\[bg [^\]\n]+\]\r?\n/, '')
+/** The old synthetic header (`[bg bg_x]`), recognized only by a real background job id. */
+const LEGACY_BACKGROUND_HEADER = /^\[bg (bg_[^\]\n]+)\]\r?\n/
+
+/** An old background answer's header and body; null when the text isn't one (a literal `[bg]` stays whole). */
+function legacyBackgroundAnswer(text: string): { job: string; text: string } | null {
+  const match = LEGACY_BACKGROUND_HEADER.exec(text)
+  return match ? { job: match[1]!, text: text.slice(match[0].length) } : null
+}
+
+/** Whether a note is a `/bg` or `/background` receipt: only those are the old queue cards this patch removes. */
+const isBackgroundCommand = (note: Pick<ChatNote, 'command'>) => {
+  const command = (note.command ?? '').trim()
+  return command === '/bg' || command.startsWith('/bg ') || command === '/background' || command.startsWith('/background ')
 }
 
 /**
@@ -148,6 +161,65 @@ function rowSays(item: TranscriptItem): string | undefined {
   if (!isRow(item)) return undefined
   const text = (item as { text?: unknown }).text
   return typeof text === 'string' && text.trim() ? `${item.kind}\t${text.trim().slice(0, SAYS_CHARS)}` : undefined
+}
+
+/**
+ * Where a note added at the end of `state` goes: after the last stored row,
+ * or by time alone when a live message Hermes hasn't stored follows it. A
+ * background job reserves this at send, so its answer comes back to the
+ * place the waiting line had even when another chat is on screen.
+ */
+export function noteSeat(state: TranscriptState): { after?: string | null; afterSays?: string } {
+  let after: string | null = null
+  let afterSays: string | undefined
+  let pastStored = false
+  for (const item of state.items) {
+    if (item.kind === 'output') continue
+    if (isRow(item)) {
+      after = item.key
+      afterSays = rowSays(item)
+      pastStored = false
+    } else if (item.kind === 'user' || item.kind === 'assistant') pastStored = true
+  }
+  return pastStored ? {} : { after, ...(afterSays ? { afterSays } : {}) }
+}
+
+/** How well a kept copy of an answer can be placed again: a stored row beats a time, and a null row means the top. */
+function anchorScore(note: ChatNote): number {
+  if (typeof note.after === 'string' && note.afterSays) return 4
+  if (typeof note.after === 'string') return 3
+  if (note.after === null) return 2
+  return note.at !== undefined ? 1 : 0
+}
+
+/** The kept notes in the order they were sent, as far as their times say; older notes with no time keep their places. */
+function inSendOrder(notes: readonly ChatNote[]): ChatNote[] {
+  const out = [...notes]
+  for (let i = 1; i < out.length; i++) {
+    const note = out[i]!
+    if (note.at === undefined) continue
+    let j = i
+    while (j > 0 && out[j - 1]!.at !== undefined && out[j - 1]!.at! > note.at) {
+      out[j] = out[j - 1]!
+      j--
+    }
+    out[j] = note
+  }
+  return out
+}
+
+/** A note in its send order among notes that already have a time. */
+function insertInSendOrder(notes: readonly ChatNote[], note: ChatNote): ChatNote[] {
+  if (note.at === undefined) return [...notes, note]
+  const out = [...notes]
+  let index = out.length
+  while (index > 0) {
+    const before = out[index - 1]!
+    if (before.at === undefined || before.at <= note.at) break
+    index--
+  }
+  out.splice(index, 0, note)
+  return out
 }
 
 // Output labeled with a reset command is the Bot Chat's immediate explanation:
@@ -216,21 +288,53 @@ export function rememberChatNotes(chat: string, state: TranscriptState): void {
     return !job || !kept.some(before => jobOf(before) === job)
   })
   if (!fresh.length) return
-  store.notes.set(chat, [...kept, ...fresh])
+  let list = kept
+  for (const note of fresh) list = insertInSendOrder(list, note)
+  store.notes.set(chat, list)
   save(store, chat)
 }
 
+/** The fields a caller gives a note; the key and place are reserved at send for a background job. */
+type ChatNoteInput = Omit<ChatNote, 'key' | 'after' | 'afterSays' | 'at'> & {
+  key?: string
+  after?: string | null
+  afterSays?: string
+  at?: number
+}
+
 /** A note for a chat that isn't on screen any more (a command that ended after the chat was left). */
-export function addChatNote(chat: string, note: Omit<ChatNote, 'key' | 'after' | 'at'>): void {
+export function addChatNote(chat: string, note: ChatNoteInput): void {
   if (isResetReceipt(note) || note.pending) return
   const store = load()
   const kept = store.notes.get(chat) ?? []
+  // Only a header without an explicit job or command is the old bookkeeping: a new answer's literal text stays whole.
+  const legacy = note.job || note.command ? null : legacyBackgroundAnswer(note.text)
+  const job = note.job ?? legacy?.job ?? null
+  const text = legacy?.text ?? note.text
+  const key = note.key ?? newNoteKey()
+  const at = note.at ?? Date.now()
   // The same background job delivered again (a reconnect) is one note, not another card.
-  const job = jobOf(note)
-  if (job && kept.some(before => jobOf(before) === job)) return
-  // A completed job takes its old waiting line with it.
-  const rest = job ? kept.filter(before => !isPendingNote(before)) : kept
-  store.notes.set(chat, [...rest, { key: newNoteKey(), ...note, at: Date.now() }])
+  if (job && kept.some(before => jobOf(before) === job && before.key !== key)) return
+  const existing = kept.find(before => before.key === key)
+  const written: ChatNote = {
+    key,
+    ...(note.after !== undefined ? { after: note.after } : {}),
+    ...(note.afterSays ? { afterSays: note.afterSays } : {}),
+    at,
+    ...(note.command ? { command: note.command } : {}),
+    text,
+    format: note.format,
+    ...(job ? { job } : {}),
+    ...(note.pending ? { pending: true as const } : {})
+  }
+  if (existing) {
+    // A repeated settlement keeps the reserved key and place, and only refreshes the answer.
+    store.notes.set(chat, kept.map(before => before.key === key ? { ...existing, ...written } : before))
+  } else {
+    // A completed job takes its old waiting line with it.
+    const rest = job ? kept.filter(before => !(isBackgroundCommand(before) && isPendingNote(before))) : kept
+    store.notes.set(chat, insertInSendOrder(rest, written))
+  }
   save(store, chat)
 }
 
@@ -252,55 +356,63 @@ export function forgetChatNote(key: string): void {
   if (found) save(store)
 }
 
-/** The notes kept for a chat, without the old receipts a live turn left unanchored: those would come back at the end. */
+/** The notes kept for a chat, without the old queue receipts: those would come back at the end. */
 export function chatNotes(chat: string): readonly ChatNote[] {
   const store = load()
   const kept = store.notes.get(chat)
   if (!kept) return []
   let changed = false
-  // Older builds kept the side agent's waiting line and the answer's `[bg bg_x]` header: drop the first,
-  // keep the job from the second, and draw only the answer.
   const migrated: ChatNote[] = []
   for (const note of kept) {
-    if (isPendingNote(note)) {
+    // Only a `/bg` or `/background` receipt is removed: another command's output may legitimately say the same words.
+    if (note.pending && (isBackgroundCommand(note) || jobOf(note))) {
       changed = true
       continue
     }
-    const text = backgroundAnswerText(note.text)
-    const job = jobOf(note)
-    if ((job && !note.job) || text !== note.text) {
+    if (isBackgroundCommand(note) && isPendingText(note.text)) {
       changed = true
-      migrated.push({ ...note, ...(job && !note.job ? { job } : {}), text })
-    } else migrated.push(note)
+      continue
+    }
+    let next = note
+    // An old markdown answer's `[bg bg_x]` first line is bookkeeping; a new answer keeps its text (job is a field).
+    if (!note.command && !note.job && note.format === 'markdown') {
+      const legacy = legacyBackgroundAnswer(note.text)
+      if (legacy) {
+        next = { ...note, job: legacy.job, text: legacy.text }
+        changed = true
+      }
+    }
+    migrated.push(next)
   }
-  const anchoredJobs = new Set(
-    migrated
-      .filter(note => note.after !== undefined || note.at !== undefined)
-      .map(note => jobOf(note))
-      .filter((job): job is string => !!job)
-  )
-  const seenJobs = new Set<string>()
-  const cleaned = migrated.filter(note => {
-    if (note.after !== undefined || note.at !== undefined) return true
-    // A steering receipt has no row that could place it, and a background answer delivered twice reads twice.
-    if (isSteerReceipt(note)) {
-      changed = true
-      return false
-    }
+  // One card per job: prefer the copy whose anchor can place it again, whichever order old builds saved them in.
+  const best = new Map<string, number>()
+  migrated.forEach((note, index) => {
     const job = jobOf(note)
-    if (!job) return true
-    if (anchoredJobs.has(job) || seenJobs.has(job)) {
-      changed = true
-      return false
-    }
-    seenJobs.add(job)
-    return true
+    if (!job) return
+    const seen = best.get(job)
+    if (seen === undefined || anchorScore(note) > anchorScore(migrated[seen]!)) best.set(job, index)
   })
-  if (!changed && cleaned.length === kept.length) return kept
-  if (cleaned.length) store.notes.set(chat, cleaned)
+  const cleaned: ChatNote[] = []
+  migrated.forEach((note, index) => {
+    const job = jobOf(note)
+    if (job && best.get(job) !== index) {
+      changed = true
+      return
+    }
+    // A steering receipt has no row that could place it: old unanchored ones were drawn at the end forever.
+    if (!job && note.after === undefined && note.at === undefined && isSteerReceipt(note)) {
+      changed = true
+      return
+    }
+    cleaned.push(note)
+  })
+  const ordered = inSendOrder(cleaned)
+  if (ordered.some((note, index) => note !== cleaned[index])) changed = true
+  if (!changed && ordered.length === kept.length) return kept
+  if (ordered.length) store.notes.set(chat, ordered)
   else store.notes.delete(chat)
   save(store)
-  return cleaned
+  return ordered
 }
 
 /** A note's item key: unique across launches, so a kept note is never taken for another. */
@@ -317,19 +429,27 @@ export function newNoteKey(): string {
  * last drawn row older than it, above the drawn window when there is none,
  * never at the end among newer turns (desktop#1325).
  */
-export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[]): TranscriptState {
+export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[], olderMayExist = false, includePending = false): TranscriptState {
   // A waiting line kept in the transcript of a chat left open is settled by the answer kept for it:
-  // the reopen draws the answer, never the old queue receipt too.
+  // the reopen draws the answer, never the old queue receipt too. The reserved key matches even when
+  // an old copy didn't carry the job.
   const waiting = state.items.some(item => item.kind === 'output' && item.pending)
   let base = state
   if (waiting) {
-    const jobs = new Set(kept.map(jobOf).filter((job): job is string => !!job))
-    const items = state.items.filter(item => !(item.kind === 'output' && item.pending && (!item.job || jobs.has(item.job))))
+    const settled = new Set<string>()
+    for (const note of kept) {
+      settled.add(note.key)
+      const job = jobOf(note)
+      if (job) settled.add(job)
+    }
+    const items = state.items.filter(
+      item => !(item.kind === 'output' && item.pending && (settled.has(item.key) || (item.job !== undefined && settled.has(item.job))))
+    )
     if (items.length !== state.items.length) base = { ...state, items }
   }
   if (!kept.length) return base
   const drawn = new Set(base.items.map(item => item.key))
-  const missing = kept.filter(note => !drawn.has(note.key) && !isResetReceipt(note) && !isPendingNote(note))
+  const missing = kept.filter(note => !drawn.has(note.key) && !isResetReceipt(note) && (includePending || !isPendingNote(note)))
   if (!missing.length) return base
   const at = new Map<string, number>()
   // The last row drawn saying each thing: a re-stored row's new place.
@@ -360,7 +480,7 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[])
     // A compaction stores its kept rows under new ids: place the note by the old row's words, then by its id.
     const bySays = found === undefined && note.afterSays !== undefined ? says.get(note.afterSays) : undefined
     const byId =
-      found === undefined && bySays === undefined && afterKey !== null && afterKey !== undefined
+      found === undefined && bySays === undefined && !olderMayExist && afterKey !== null && afterKey !== undefined
         ? afterRowId(base, afterKey)
         : null
     // A note with no row of its own (a command typed into a running turn, a completion that came while another chat showed): its time places it.
@@ -373,8 +493,10 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[])
       key: note.key,
       ...(note.command ? { command: note.command } : {}),
       ...(note.job ? { job: note.job } : {}),
-      text: backgroundAnswerText(note.text),
-      format: note.format
+      ...(note.at !== undefined ? { at: note.at } : {}),
+      text: note.text,
+      format: note.format,
+      ...(note.pending ? { pending: true as const } : {})
     }
     after.set(floor, [...(after.get(floor) ?? []), item])
   }

@@ -18,7 +18,7 @@ import {
   type ChatNote
 } from '../src/renderer/src/state/chatNotes'
 import { forgetBackgroundJobs } from '../src/renderer/src/state/backgroundJobs'
-import { addOutput, applyEvent, emptyTranscript, prependOlder, type TranscriptItem, type TranscriptState } from '../src/renderer/src/state/transcript'
+import { addOutput, applyEvent, emptyTranscript, fromHistory, prependOlder, type TranscriptItem, type TranscriptState } from '../src/renderer/src/state/transcript'
 
 type Event = { type: string; session_id?: string; payload?: unknown }
 let listeners: ((event: Event) => void)[] = []
@@ -640,6 +640,48 @@ describe('withChatNotes', () => {
     expect(opened.items.map(item => item.key)).toEqual(['note-page', 'row-10', 'row-12'])
     const next = reanchorChatNotes(prependOlder(opened, [row('row-1'), row('row-2'), row('row-4'), row('row-6')]))
     expect(next.items.map(item => item.key)).toEqual(['row-1', 'row-2', 'row-4', 'note-page', 'row-6', 'row-10', 'row-12'])
+  })
+
+  it('places a note by time between stored rows that have no row id', () => {
+    const stored = fromHistory([
+      { role: 'user', text: 'ten', timestamp: 100 },
+      { role: 'assistant', text: 'eleven', timestamp: 200 }
+    ])
+    expect(fromHistory([{ role: 'user', text: 'ten', timestamp: 100 }])[0]!.key).toMatch(/^h-/)
+    const placed = withChatNotes({ items: stored, running: false } as TranscriptState, [
+      { key: 'note-between', at: 150_000, text: 'Between.', format: 'plain' }
+    ])
+    expect(placed.items.map(item => item.key)).toEqual([stored[0]!.key, 'note-between', stored[1]!.key])
+  })
+
+  it('keeps an old note before a reply still streaming when a page arrives', () => {
+    const stored = (id: number, time: number) =>
+      ({ kind: 'assistant', key: `row-${id}`, text: `row-${id}`, streaming: false, at: time }) as TranscriptItem
+    const opened = withChatNotes({ items: [stored(10, 100_000)], running: true } as TranscriptState, [
+      { key: 'note-old', at: 80_000, text: 'Old.', format: 'plain' }
+    ])
+    expect(opened.items.map(item => item.key)).toEqual(['row-10', 'note-old'])
+    const streaming = { kind: 'assistant', key: 'a-1', text: 'A', streaming: true } as TranscriptItem
+    const paged = reanchorChatNotes(prependOlder({ ...opened, running: true, items: [...opened.items, streaming] }, [stored(9, 90_000)]))
+    expect(paged.items.map(item => item.key)).toEqual(['row-9', 'row-10', 'note-old', 'a-1'])
+    const next = applyEvent(paged, { type: 'message.delta', payload: { text: 'B' } })
+    const replies = next.items.filter(item => item.kind === 'assistant' && !item.key.startsWith('row-'))
+    expect(replies).toHaveLength(1)
+    expect((replies[0] as { text: string }).text).toBe('AB')
+  })
+
+  it('keeps an old note before a reply still streaming when stored rows carry no time', () => {
+    const stored = (id: number): TranscriptItem => ({ kind: 'assistant', key: `row-${id}`, text: `row-${id}`, streaming: false })
+    const opened = withChatNotes({ items: [stored(10)], running: true } as TranscriptState, [
+      { key: 'note-old', at: 80_000, text: 'Old.', format: 'plain' }
+    ])
+    const streaming = { kind: 'assistant', key: 'a-1', text: 'A', streaming: true } as TranscriptItem
+    const paged = reanchorChatNotes(prependOlder({ ...opened, running: true, items: [...opened.items, streaming] }, [stored(9)]))
+    expect(paged.items.map(item => item.key)).toEqual(['row-9', 'row-10', 'note-old', 'a-1'])
+    const next = applyEvent(paged, { type: 'message.delta', payload: { text: 'B' } })
+    const replies = next.items.filter(item => item.kind === 'assistant' && !item.key.startsWith('row-'))
+    expect(replies).toHaveLength(1)
+    expect((replies[0] as { text: string }).text).toBe('AB')
   })
 
   it('leaves a live output where it was when an older page arrives', () => {

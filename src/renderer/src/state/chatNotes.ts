@@ -7,10 +7,10 @@
  * under new ids, or by row id order when that row isn't drawn (an older row
  * leaves the note just above the page, and reading the page holding it
  * brings the note back beside it). A note with no row goes after the stored
- * rows older than its time, or at the end (a side agent's answer may also
- * come while the chat wasn't on screen). The notes keep their send order
- * either way (desktop#934). Kept per dashboard, profile and chat
- * (transcriptCache's keyOf), across launches.
+ * rows older than its time, or before a reply still streaming (at the end
+ * when none is); a side agent's answer may also come while the chat wasn't
+ * on screen. The notes keep their send order either way (desktop#934). Kept
+ * per dashboard, profile and chat (transcriptCache's keyOf), across launches.
  */
 import { backgroundNoteId, turnBoundaryAfter, type OutputItem, type TranscriptItem, type TranscriptState } from './transcript'
 import { isResetCommand } from './slash'
@@ -152,6 +152,8 @@ function save(kept: Kept, chat?: string): void {
 }
 
 const isRow = (item: TranscriptItem) => item.key.startsWith('row-')
+/** A row imported from the stored history: Hermes gave it an id, or `fromHistory` gave it an `h-` key. */
+const isStoredRow = (item: TranscriptItem) => isRow(item) || /^h-\d+(-r)?$/.test(item.key)
 
 /** How long a row's words are kept to find it by. */
 const SAYS_CHARS = 400
@@ -431,8 +433,8 @@ export function newNoteKey(): string {
  * it followed, or by what that row said when a compaction re-stored it,
  * then by its stored row's id (a note whose row is older than the page
  * drawn goes above it). A note that can be placed never goes above one
- * placed before it; one with no place at all waits at the end without
- * pulling a later, placed note there too.
+ * placed before it; one with no place at all waits before a reply still
+ * streaming (or at the end) without pulling a later, placed note there too.
  */
 export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[], includePending = false): TranscriptState {
   // A waiting line kept in the transcript of a chat left open is settled by the answer kept for it:
@@ -468,8 +470,9 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
     if (said) says.set(said, index)
   })
   // The stored rows' times, for a note with no row of its own: after the last stored row older than it,
-  // never after a live reply still streaming (its deltas must keep it at the end).
-  const times = base.items.map(item => (isRow(item) && 'at' in item && typeof item.at === 'number' ? item.at : undefined))
+  // never after a live reply still streaming (its deltas must keep it at the end). A stored row Hermes
+  // gave no id keeps its time too, though `fromHistory` drew it under an `h-` key.
+  const times = base.items.map(item => (isStoredRow(item) && 'at' in item && typeof item.at === 'number' ? item.at : undefined))
   const placeByTime = (time: number): number | undefined => {
     let placed: number | undefined
     times.forEach((rowAt, index) => {
@@ -481,9 +484,12 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
   const after = new Map<number, OutputItem[]>()
   // A long-chat notice stays above the notes, as prependOlder expects it to lead.
   const top = base.items[0]?.key === 'long-chat' ? 0 : -1
+  const end = base.items.length - 1
+  // A note with no place stays before the reply still streaming, so its next delta grows the same balloon.
+  const streamingAt = base.items.findIndex(item => item.kind === 'assistant' && item.streaming)
+  const tail = streamingAt === -1 ? end : Math.max(top, streamingAt - 1)
   let floor = top
   for (const note of missing) {
-    const end = base.items.length - 1
     const afterKey = note.after
     const found = afterKey === undefined || afterKey === null ? undefined : at.get(afterKey)
     // A compaction stores its kept rows under new ids: place the note by the old row's words, then by its id.
@@ -498,10 +504,10 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
     const byTime = afterKey === undefined && note.at !== undefined ? placeByTime(note.at) : undefined
     const placed = found ?? bySays ?? byId ?? byTime
     const anchor = afterKey === null || placed === -1 ? top : afterKey === undefined ? (byTime ?? end) : (placed ?? end)
-    // A note with no place it can find goes at the end as a last resort, but doesn't drag a later,
-    // well-anchored note there with it: only a placed note moves the floor.
+    // A note with no place it can find waits before a streaming reply (or at the end) as a last
+    // resort, but doesn't drag a later, well-anchored note there with it: only a placed note moves the floor.
     const seated = afterKey === null || placed !== undefined
-    const seat = seated ? Math.max(floor, anchor) : end
+    const seat = seated ? Math.max(floor, anchor) : tail
     if (seated) floor = seat
     const item: OutputItem = {
       kind: 'output',

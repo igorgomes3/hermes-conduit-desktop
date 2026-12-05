@@ -42,6 +42,7 @@ import { foldRuns, isStep, span, spanText, type Row } from '../state/runs'
 import { useStepSummaries, type StepSummaries } from '../state/useStepSummaries'
 import { callLength, firstTime, withCalls, type ChatCall } from '../state/voiceCalls'
 import { followedUpKeys } from '../state/predictive'
+import { backgroundAnswerText } from '../state/chatNotes'
 import { replySpeedFor, replySpeedLabel, replySpeedSpoken, type ReplySpeeds } from '../state/replySpeeds'
 import { ConnectionCardView } from './ConnectionCardView'
 import { PinnedReplyBar, type PinControls } from './PinnedReplies'
@@ -1092,19 +1093,21 @@ const Item = memo(function Item({
       return <div className={`notice${item.tone === 'error' ? ' error' : ''}`}>{item.text}</div>
     case 'connection':
       return <ConnectionCardView card={item.card} />
-    case 'output':
+    case 'output': {
+      const said = backgroundAnswerText(item.text)
       return (
         <div className="command-output" data-key={item.key}>
           {item.command ? <div className="command-name">{item.command}</div> : null}
           {item.format === 'plain' ? (
-            <pre>{item.text}</pre>
+            <pre>{said}</pre>
           ) : (
             <div className="assistant">
-              <Markdown text={item.text} />
+              <Markdown text={said} />
             </div>
           )}
         </div>
       )
+    }
   }
 }, sameItemProps)
 

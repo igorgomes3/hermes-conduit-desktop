@@ -117,7 +117,7 @@ type Action =
   | { type: 'reactions'; key: string; reactions: Reaction[]; rowId?: number }
   /** The stored page before the chat's rows, drawn above them. */
   | { type: 'older'; items: TranscriptItem[] }
-  | { type: 'output'; command?: string; text: string; format: 'plain' | 'markdown' }
+  | { type: 'output'; command?: string; text: string; format: 'plain' | 'markdown'; job?: string; pending?: true }
   | { type: 'notice'; text: string; tone?: 'error' | 'info' }
   /** Another app's message, read from the stored rows, where the turn it began starts (chatCatchUp.ts). */
   | { type: 'fromElsewhere'; item: UserItem; tip: number | null }
@@ -801,8 +801,9 @@ export function useChat(storedId: string | null, profile: string | undefined, se
           const answer = owner ? sideAgentAnswer(event) : null
           // The entry stays: another command on that session may still answer.
           if (!owner || !answer) return
-          if (owner === notesKey.current) dispatch({ type: 'output', text: answer, format: 'markdown' })
-          else addChatNote(owner, { text: answer, format: 'markdown' })
+          const note = { text: answer.text, format: 'markdown' as const, ...(answer.job ? { job: answer.job } : {}) }
+          if (owner === notesKey.current) dispatch({ type: 'output', ...note })
+          else addChatNote(owner, note)
           return
         }
         if (event.type === 'session.info') {
@@ -1495,15 +1496,15 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       /** The chat the command runs in, and whether it's still the one shown when a note comes. */
       let owner = chatRef.current.storedId
       const shownAtStart = shownChat.current
-      const note = (command: string, text: string, format: 'plain' | 'markdown') => {
+      const note = (command: string, text: string, format: 'plain' | 'markdown', extra: { job?: string; pending?: true } = {}) => {
         const ownKey = owner ? keyOf(owner, profile, host) : null
         // Drawn while its chat is on screen, also after leaving it and coming back (dispatching keeps it for the chat too).
-        if (shownChat.current === shownAtStart || (ownKey && notesKey.current === ownKey)) dispatch({ type: 'output', command, text, format })
+        if (shownChat.current === shownAtStart || (ownKey && notesKey.current === ownKey)) dispatch({ type: 'output', command, text, format, ...extra })
         // Another chat is on screen: kept for its own, drawn when that opens (issue 3394).
-        else if (ownKey) addChatNote(ownKey, { command, text, format })
+        else if (ownKey) addChatNote(ownKey, { command, text, format, ...extra })
       }
       const showCompactNote = () => compactNote && note(asTyped, compactNote, 'plain')
-      const output = (body: string, format: 'plain' | 'markdown' = 'plain') => note(typed, body, format)
+      const output = (body: string, format: 'plain' | 'markdown' = 'plain', extra: { job?: string; pending?: true } = {}) => note(typed, body, format, extra)
       const failed = (e: unknown) => dispatch({ type: 'notice', text: t('Command failed: {reason}', { reason: message(e) }), tone: 'error' })
       switch (name) {
         case 'new':
@@ -1566,13 +1567,15 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       // Side agents answer on the chat as an event; through slash.exec the answer would be lost.
       if ((name === 'btw' || name === 'background' || name === 'bg') && arg) {
         try {
-          await gateway.rpc(name === 'btw' ? 'prompt.btw' : 'prompt.background', scoped({ session_id: sid, text: arg }))
+          const started = await gateway.rpc<{ task_id?: unknown }>(name === 'btw' ? 'prompt.btw' : 'prompt.background', scoped({ session_id: sid, text: arg }))
+          const job = typeof started?.task_id === 'string' && started.task_id ? started.task_id : undefined
           if (owner) sideAgents.current.set(sid, keyOf(owner, profile, host))
           output(
             name === 'btw'
               ? t('Answering from a snapshot of this chat. The answer will appear here.')
               : t('Started in the background. The answer will appear here.'),
-            'markdown'
+            'markdown',
+            { ...(job ? { job } : {}), pending: true }
           )
           return done
         } catch (e) {

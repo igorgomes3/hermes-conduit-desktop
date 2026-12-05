@@ -7,7 +7,7 @@ import { forgetTranscripts } from '../src/renderer/src/state/transcriptCache'
 import { forgetChatLengths } from '../src/renderer/src/state/chatLength'
 import { useTranscript } from '../src/renderer/src/state/transcriptStore'
 import { addChatNote, chatNotes, forgetChatNote, forgetChatNotes, MAX_CHAT_NOTES, rememberChatNotes, withChatNotes, type ChatNote } from '../src/renderer/src/state/chatNotes'
-import { addOutput, type TranscriptItem, type TranscriptState } from '../src/renderer/src/state/transcript'
+import { addOutput, emptyTranscript, type TranscriptItem, type TranscriptState } from '../src/renderer/src/state/transcript'
 
 type Event = { type: string; session_id?: string; payload?: unknown }
 let listeners: ((event: Event) => void)[] = []
@@ -30,7 +30,8 @@ beforeEach(() => {
         const id = String(params.session_id)
         return Promise.resolve({ ok: true, result: { session_id: `live-${id}${liveSuffix}`, stored_session_id: id, messages: resumes[id] ?? [] } })
       }
-      if (method === 'prompt.btw') return new Promise(resolve => (heldBtw = () => resolve({ ok: true, result: {} })))
+      if (method === 'prompt.btw') return new Promise(resolve => (heldBtw = () => resolve({ ok: true, result: { task_id: 'btw_started' } })))
+      if (method === 'prompt.background') return Promise.resolve({ ok: true, result: { task_id: 'bg_started' } })
       return Promise.resolve({ ok: true, result: {} })
     },
     httpOutcome: async () => ({ ok: false, error: 'none', code: 404 }),
@@ -85,7 +86,7 @@ describe("a chat's own notes (issue 3394)", () => {
     await settle()
     const kinds = hook.result().transcript.items.map(item => item.kind)
     expect(kinds).toEqual(['user', 'assistant', 'output', 'output', 'user', 'assistant'])
-    expect(words(hook.result().transcript)[3]).toBe('[bg bg_1]\nLogs are clean.')
+    expect(words(hook.result().transcript)[3]).toBe('Logs are clean.')
   })
 
   it('stay through a re-read of the open chat', async () => {
@@ -121,7 +122,8 @@ describe("a chat's own notes (issue 3394)", () => {
     expect(hook.result().transcript.items.some(item => item.kind === 'output')).toBe(false)
     hook.rerender({ storedId: 'a' })
     await settle()
-    expect(hook.result().transcript.items.map(item => item.kind)).toEqual(['user', 'assistant', 'output'])
+    // The waiting line is only for the chat on screen while the job runs; it isn't kept.
+    expect(hook.result().transcript.items.map(item => item.kind)).toEqual(['user', 'assistant'])
   })
 
   it('from a command that ends after its chat was left and opened again are drawn there', async () => {
@@ -161,8 +163,8 @@ describe("a chat's own notes (issue 3394)", () => {
     expect(hook.result().transcript.items.some(item => item.kind === 'output')).toBe(false)
     hook.rerender({ storedId: 'a' })
     await settle()
-    expect(hook.result().transcript.items.map(item => item.kind)).toEqual(['user', 'assistant', 'output', 'output'])
-    expect(words(hook.result().transcript)[3]).toContain('Ship on Friday.')
+    expect(hook.result().transcript.items.map(item => item.kind)).toEqual(['user', 'assistant', 'output'])
+    expect(words(hook.result().transcript)[2]).toContain('Ship on Friday.')
   })
 
   it('from a /btw whose answer comes under an earlier live session are drawn while its chat is on screen', async () => {
@@ -187,6 +189,56 @@ describe("a chat's own notes (issue 3394)", () => {
     emit({ type: 'background.complete', session_id: 'live-a', payload: { task_id: 'bg_3', text: 'Also never.' } })
     expect(words(hook.result().transcript).at(-1)).toContain('Also never.')
   })
+
+  it('turns a /bg waiting line into its answer in place, once, without the job header', async () => {
+    resumes.a = rows(1, 'one')
+    const hook = mount({ storedId: 'a' })
+    await settle()
+    await act(async () => {
+      await hook.result().command('/bg check the logs', [])
+    })
+    const before = hook.result().transcript.items.filter(item => item.kind === 'output')
+    expect(before).toHaveLength(1)
+    expect(before[0]).toMatchObject({ command: '/bg check the logs', text: 'Started in the background. The answer will appear here.', pending: true, job: 'bg_started' })
+    emit({ type: 'background.complete', session_id: 'live-a', payload: { task_id: 'bg_started', text: 'Logs are clean.' } })
+    const after = hook.result().transcript.items.filter(item => item.kind === 'output')
+    expect(after).toHaveLength(1)
+    expect(after[0]).toMatchObject({ key: before[0]!.key, text: 'Logs are clean.' })
+    expect(after[0]!.command).toBeUndefined()
+    expect(after[0]!.pending).toBeUndefined()
+    // The same completion after a reconnect is that one card, not another.
+    emit({ type: 'background.complete', session_id: 'live-a', payload: { task_id: 'bg_started', text: 'Logs are clean.' } })
+    expect(hook.result().transcript.items.filter(item => item.kind === 'output')).toHaveLength(1)
+    // Reopening draws the one clean answer, with its job kept for dedupe and no waiting line.
+    hook.rerender({ storedId: 'b' })
+    await settle()
+    hook.rerender({ storedId: 'a' })
+    await settle()
+    const reopened = hook.result().transcript.items.filter(item => item.kind === 'output')
+    expect(reopened).toHaveLength(1)
+    expect(reopened[0]).toMatchObject({ text: 'Logs are clean.', job: 'bg_started' })
+    expect(chatNotes('h1\ndefault\na').map(note => ({ text: note.text, job: note.job, command: note.command, pending: note.pending }))).toEqual([
+      { text: 'Logs are clean.', job: 'bg_started', command: undefined, pending: undefined }
+    ])
+  })
+
+  it('draws one /bg answer, not its old waiting line, when the answer comes while another chat shows', async () => {
+    resumes.a = rows(1, 'one')
+    resumes.b = rows(1, 'other')
+    const hook = mount({ storedId: 'a' })
+    await settle()
+    await act(async () => {
+      await hook.result().command('/bg check the logs', [])
+    })
+    hook.rerender({ storedId: 'b' })
+    await settle()
+    emit({ type: 'background.complete', session_id: 'live-a', payload: { task_id: 'bg_started', text: 'Logs are clean.' } })
+    hook.rerender({ storedId: 'a' })
+    await settle()
+    const notes = hook.result().transcript.items.filter(item => item.kind === 'output')
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toMatchObject({ text: 'Logs are clean.', job: 'bg_started' })
+  })
 })
 
 describe("removing a chat's own note (issue 3696)", () => {
@@ -201,14 +253,14 @@ describe("removing a chat's own note (issue 3696)", () => {
     const notes = () => hook.result().transcript.items.filter(item => item.kind === 'output')
     const help = notes()[0]!.key
     act(() => hook.result().removeNote(help))
-    expect(notes().map(note => note.text)).toEqual(['[bg bg_1]\nLogs are clean.'])
+    expect(notes().map(note => note.text)).toEqual(['Logs are clean.'])
     expect(chatNotes('h1\ndefault\na').map(note => note.key)).not.toContain(help)
 
     hook.rerender({ storedId: 'b' })
     await settle()
     hook.rerender({ storedId: 'a' })
     await settle()
-    expect(notes().map(note => note.text)).toEqual(['[bg bg_1]\nLogs are clean.'])
+    expect(notes().map(note => note.text)).toEqual(['Logs are clean.'])
   })
 
   it('leaves the other chats\' notes and a chat with none left is dropped', () => {
@@ -279,12 +331,46 @@ describe('withChatNotes', () => {
     expect(chatNotes('chat').map(note => note.key)).toEqual(['note-bg-anchored'])
   })
 
+  it('drops an old waiting line and keeps the answer without its [bg] header', () => {
+    const raw = [
+      { key: 'note-wait', after: 'row-1', command: '/bg check the logs', text: 'Started in the background. The answer will appear here.', format: 'markdown' },
+      { key: 'note-answer', after: 'row-2', text: '[bg bg_9]\nAll clean.', format: 'markdown' }
+    ]
+    localStorage.setItem('conduit.chatNotes.v1', JSON.stringify([['chat', raw]]))
+    expect(chatNotes('chat')).toEqual([
+      { key: 'note-answer', after: 'row-2', job: 'bg_9', text: 'All clean.', format: 'markdown' }
+    ])
+    // Written back clean, so a re-read has nothing left to migrate.
+    expect(JSON.parse(localStorage.getItem('conduit.chatNotes.v1')!)).toEqual([
+      ['chat', [{ key: 'note-answer', after: 'row-2', job: 'bg_9', text: 'All clean.', format: 'markdown' }]]
+    ])
+  })
+
+  it('drops a waiting line kept in another language', () => {
+    localStorage.setItem(
+      'conduit.chatNotes.v1',
+      JSON.stringify([['chat', [{ key: 'note-wait', text: 'Iniciado em segundo plano. A resposta aparecerá aqui.', format: 'markdown' }]]])
+    )
+    expect(chatNotes('chat')).toEqual([])
+  })
+
+  it('settles each background answer in its own waiting line, in any order, once', () => {
+    let state = addOutput(emptyTranscript, { command: '/bg one', text: 'Started', format: 'markdown', job: 'bg_1', pending: true })
+    state = addOutput(state, { command: '/bg two', text: 'Started', format: 'markdown', job: 'bg_2', pending: true })
+    state = addOutput(state, { text: 'Two.', format: 'markdown', job: 'bg_2' })
+    expect(state.items.map(item => (item as { text?: string }).text)).toEqual(['Started', 'Two.'])
+    state = addOutput(state, { text: 'One.', format: 'markdown', job: 'bg_1' })
+    expect(state.items.map(item => (item as { text?: string }).text)).toEqual(['One.', 'Two.'])
+    expect(addOutput(state, { text: 'One again.', format: 'markdown', job: 'bg_1' })).toBe(state)
+  })
+
   it('keeps one copy of a background answer delivered again, and keeps other repeated output', () => {
     addChatNote('chat', { text: '[bg bg_9]\nSame answer.', format: 'markdown' })
     addChatNote('chat', { text: '[bg bg_9]\nSame answer.', format: 'markdown' })
     addChatNote('chat', { text: 'Same answer.', format: 'markdown' })
     addChatNote('chat', { text: 'Same answer.', format: 'markdown' })
-    expect(chatNotes('chat').map(note => note.text)).toEqual(['[bg bg_9]\nSame answer.', 'Same answer.', 'Same answer.'])
+    // The old header is bookkeeping: the answer shows once, without it.
+    expect(chatNotes('chat').map(note => note.text)).toEqual(['Same answer.', 'Same answer.', 'Same answer.'])
   })
 
   it('adds a background completion once, but keeps repeated command output', () => {

@@ -642,6 +642,27 @@ describe('withChatNotes', () => {
     expect(next.items.map(item => item.key)).toEqual(['row-1', 'row-2', 'row-4', 'note-page', 'row-6', 'row-10', 'row-12'])
   })
 
+  it('leaves a live output where it was when an older page arrives', () => {
+    const stored = { kind: 'user', key: 'row-10', text: 'ten', at: 100 } as TranscriptItem
+    const thinking = { kind: 'thinking', key: 't-live', text: 'thinking', streaming: true } as TranscriptItem
+    const output = { kind: 'output', key: 'note-bg-live', text: 'Started in the background.', format: 'plain', at: 120 } as TranscriptItem
+    const next = reanchorChatNotes(prependOlder({ items: [stored, thinking, output], running: true } as TranscriptState, [row('row-9')]))
+    expect(next.items.map(item => item.key)).toEqual(['row-9', 'row-10', 't-live', 'note-bg-live'])
+  })
+
+  it('keeps a restored note before a reply still streaming in that millisecond', () => {
+    const stored = { kind: 'assistant', key: 'row-10', text: 'ten', streaming: false, at: 100 } as TranscriptItem
+    const opened = withChatNotes({ items: [stored], running: false } as TranscriptState, [
+      { key: 'note-help', at: 110, text: 'Help.', format: 'plain' }
+    ])
+    expect(opened.items.map(item => item.key)).toEqual(['row-10', 'note-help'])
+    const live = { kind: 'assistant', key: 'a-1', text: 'partial', streaming: true, at: 110 } as TranscriptItem
+    const next = reanchorChatNotes(
+      prependOlder({ ...opened, running: true, items: [...opened.items, live] }, [{ kind: 'user', key: 'row-9', text: 'nine', at: 90 } as TranscriptItem])
+    )
+    expect(next.items.map(item => item.key)).toEqual(['row-9', 'row-10', 'note-help', 'a-1'])
+  })
+
   it('keeps a time-placed note in its place when a page arrives for another note', () => {
     const said = (id: number, time: number) =>
       ({ kind: 'assistant', key: `row-${id}`, text: `row-${id}`, streaming: false, at: time }) as TranscriptItem

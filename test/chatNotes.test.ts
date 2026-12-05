@@ -569,11 +569,26 @@ describe('withChatNotes', () => {
     expect(addOutput(help, { command: '/help', text: 'Same help.', format: 'markdown' }).items).toHaveLength(2)
   })
 
-  it('keeps the end placement when older pages may still hold the anchor', () => {
-    expect(withChatNotes(state(row('row-10'), row('row-12')), [note('note-5', 'row-4')], true).items.map(i => i.key)).toEqual([
+  it('puts a note above the page when its anchor is older than every drawn row', () => {
+    expect(withChatNotes(state(row('row-10'), row('row-12')), [note('note-5', 'row-4')]).items.map(i => i.key)).toEqual([
+      'note-5',
       'row-10',
-      'row-12',
-      'note-5'
+      'row-12'
+    ])
+  })
+
+  it('never pins an old /bg answer after newer rows as the latest card', () => {
+    const old = {
+      key: 'note-old-bg',
+      after: 'row-214789',
+      text: 'Instaladas as 3…',
+      format: 'markdown',
+      job: 'bg_89d1d6'
+    } as ChatNote
+    expect(withChatNotes(state(row('row-215000'), row('row-215001')), [old]).items.map(i => i.key)).toEqual([
+      'note-old-bg',
+      'row-215000',
+      'row-215001'
     ])
   })
 

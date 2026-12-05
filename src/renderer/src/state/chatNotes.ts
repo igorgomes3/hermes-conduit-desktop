@@ -421,11 +421,10 @@ export function newNoteKey(): string {
 /**
  * `state` with the kept notes it doesn't draw put back: each after the row
  * it followed, or by what that row said when a compaction re-stored it,
- * then by its stored row's id when every row is drawn, never above a note
- * that came before it. With older pages still unread, an undrawn anchor may
- * simply be on one of them, so it keeps the end placement.
+ * then by its stored row's id (a note whose row is older than the page
+ * drawn goes above it), never above a note that came before it.
  */
-export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[], olderMayExist = false, includePending = false): TranscriptState {
+export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[], includePending = false): TranscriptState {
   // A waiting line kept in the transcript of a chat left open is settled by the answer kept for it:
   // the reopen draws the answer, never the old queue receipt too. The reserved key matches even when
   // an old copy didn't carry the job.
@@ -475,8 +474,10 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
     const found = afterKey === undefined || afterKey === null ? undefined : at.get(afterKey)
     // A compaction stores its kept rows under new ids: place the note by the old row's words, then by its id.
     const bySays = found === undefined && note.afterSays !== undefined ? says.get(note.afterSays) : undefined
+    // An anchor older than every drawn row belongs above the page, not at its end: an old /bg answer
+    // must not become the newest card again after every catch-up.
     const byId =
-      found === undefined && bySays === undefined && !olderMayExist && afterKey !== null && afterKey !== undefined
+      found === undefined && bySays === undefined && afterKey !== null && afterKey !== undefined
         ? afterRowId(base, afterKey)
         : null
     // A note with no row of its own (a command typed into a running turn, a completion that came while another chat showed): its time places it.

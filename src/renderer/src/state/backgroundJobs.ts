@@ -134,7 +134,7 @@ export function withPendingBackgroundJobs(state: TranscriptState, chats: string 
     job: job.job,
     pending: true
   }))
-  return withChatNotes(base, notes, false, true)
+  return withChatNotes(base, notes, true)
 }
 
 /** Forgets every reservation (tests). */

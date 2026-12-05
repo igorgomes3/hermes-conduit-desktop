@@ -186,6 +186,8 @@ export interface OutputItem {
   text: string
   /** Hermes' terminal output keeps its columns; Conduit's own notes are Markdown. */
   format: 'plain' | 'markdown'
+  /** When it was printed: a kept note goes back after the rows older than it (chatNotes.ts). */
+  at?: number
 }
 
 /** A self-improvement review Hermes ran after a turn: what it saved to memory or skills. */
@@ -928,8 +930,10 @@ export function openConnection(state: TranscriptState): ConnectionCard | null {
 
 /** A command's output or a note, after what's there (a live reply's words stay above it). */
 export function addOutput(state: TranscriptState, output: { command?: string; text: string; format: OutputItem['format'] }): TranscriptState {
+  // A completion the gateway sends again after a reconnect is the same note, not another card.
+  if (state.items.some(item => item.kind === 'output' && item.text === output.text && item.command === output.command && item.format === output.format)) return state
   // A key no other launch gives, as the chat keeps its notes across them (chatNotes.ts).
-  return { ...state, items: [...seal(state.items), { kind: 'output', key: newNoteKey(), ...output }] }
+  return { ...state, items: [...seal(state.items), { kind: 'output', key: newNoteKey(), ...output, at: Date.now() }] }
 }
 
 export function addNotice(state: TranscriptState, text: string, tone: NoticeItem['tone'] = 'info'): TranscriptState {

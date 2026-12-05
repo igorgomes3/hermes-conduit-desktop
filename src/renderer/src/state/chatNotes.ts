@@ -20,6 +20,8 @@ export interface ChatNote {
   after?: string | null
   /** What that row said (`rowSays`): the row under its new id once a compaction re-stored it. */
   afterSays?: string
+  /** When the command printed it: a note with no drawn row goes after the rows older than it. */
+  at?: number
   command?: string
   text: string
   format: OutputItem['format']
@@ -50,6 +52,7 @@ const isNote = (note: unknown): note is ChatNote => {
     (n.format === 'plain' || n.format === 'markdown') &&
     (n.after === undefined || n.after === null || typeof n.after === 'string') &&
     (n.afterSays === undefined || typeof n.afterSays === 'string') &&
+    (n.at === undefined || typeof n.at === 'number') &&
     (n.command === undefined || typeof n.command === 'string')
   )
 }
@@ -124,6 +127,16 @@ function isResetReceipt(item: { command?: string }): boolean {
   return item.command !== undefined && isResetCommand(item.command)
 }
 
+/** A note as the same receipt: what it printed, with the same command and format. */
+const sameNote = (a: Pick<ChatNote, 'text' | 'command' | 'format'>, b: Pick<ChatNote, 'text' | 'command' | 'format'>) =>
+  a.text === b.text && a.command === b.command && a.format === b.format
+
+/** A `/steer` receipt: old ones with no row or time were drawn at the end forever. */
+const isSteerReceipt = (note: ChatNote) => {
+  const command = (note.command ?? '').trim()
+  return command === '/steer' || command.startsWith('/steer ')
+}
+
 /** Leave immediate command receipts out of the in-memory transcript used on reopen. */
 export function withoutResetReceipts(state: TranscriptState): TranscriptState {
   const items = state.items.filter(item => item.kind !== 'output' || !isResetReceipt(item))
@@ -144,7 +157,7 @@ function notesIn(state: TranscriptState): ChatNote[] {
     if (item.kind === 'output') {
       if (isResetReceipt(item)) continue
       const place = pastStored ? {} : { after, ...(afterSays ? { afterSays } : {}) }
-      found.push({ key: item.key, ...place, ...(item.command ? { command: item.command } : {}), text: item.text, format: item.format })
+      found.push({ key: item.key, ...place, ...(item.at !== undefined ? { at: item.at } : {}), ...(item.command ? { command: item.command } : {}), text: item.text, format: item.format })
     } else if (isRow(item)) {
       after = item.key
       afterSays = rowSays(item)
@@ -163,17 +176,20 @@ export function rememberChatNotes(chat: string, state: TranscriptState): void {
   const store = load()
   const kept = store.notes.get(chat) ?? []
   const known = new Set(kept.map(note => note.key))
-  const fresh = drawn.filter(note => !known.has(note.key))
+  const fresh = drawn.filter(note => !known.has(note.key) && !kept.some(before => sameNote(before, note)))
   if (!fresh.length) return
   store.notes.set(chat, [...kept, ...fresh])
   save(store, chat)
 }
 
 /** A note for a chat that isn't on screen any more (a command that ended after the chat was left). */
-export function addChatNote(chat: string, note: Omit<ChatNote, 'key' | 'after'>): void {
+export function addChatNote(chat: string, note: Omit<ChatNote, 'key' | 'after' | 'at'>): void {
   if (isResetReceipt(note)) return
   const store = load()
-  store.notes.set(chat, [...(store.notes.get(chat) ?? []), { key: newNoteKey(), ...note }])
+  const kept = store.notes.get(chat) ?? []
+  // The same answer delivered again (a reconnect) is one note, not another card.
+  if (kept.some(before => sameNote(before, note))) return
+  store.notes.set(chat, [...kept, { key: newNoteKey(), ...note, at: Date.now() }])
   save(store, chat)
 }
 
@@ -195,9 +211,28 @@ export function forgetChatNote(key: string): void {
   if (found) save(store)
 }
 
-/** The notes kept for a chat. */
+/** The notes kept for a chat, without the old receipts a live turn left unanchored: those would come back at the end. */
 export function chatNotes(chat: string): readonly ChatNote[] {
-  return load().notes.get(chat) ?? []
+  const store = load()
+  const kept = store.notes.get(chat)
+  if (!kept) return []
+  const signature = (note: ChatNote) => `${note.format}\u0000${note.command ?? ''}\u0000${note.text}`
+  const anchored = new Set(kept.filter(note => note.after !== undefined || note.at !== undefined).map(signature))
+  const seen = new Set<string>()
+  const cleaned = kept.filter(note => {
+    if (note.after !== undefined || note.at !== undefined) return true
+    // A steering receipt has no row that could place it, and an old duplicate of a background answer reads twice.
+    if (isSteerReceipt(note)) return false
+    const key = signature(note)
+    if (anchored.has(key) || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  if (cleaned.length === kept.length) return kept
+  if (cleaned.length) store.notes.set(chat, cleaned)
+  else store.notes.delete(chat)
+  save(store)
+  return cleaned
 }
 
 /** A note's item key: unique across launches, so a kept note is never taken for another. */
@@ -225,6 +260,15 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
     const said = rowSays(item)
     if (said) says.set(said, index)
   })
+  // The rows' times, for a note whose anchor is a live one or a hidden command row: after the last row older than it.
+  const times = state.items.map(item => (item.kind === 'output' ? undefined : 'at' in item && typeof item.at === 'number' ? item.at : undefined))
+  const placeByTime = (time: number): number | undefined => {
+    let placed: number | undefined
+    times.forEach((rowAt, index) => {
+      if (rowAt !== undefined && rowAt <= time) placed = index
+    })
+    return placed
+  }
   // The notes by the item they go after: -1 is the top, items.length - 1 the end.
   const after = new Map<number, OutputItem[]>()
   // A long-chat notice stays above the notes, as prependOlder expects it to lead.
@@ -240,8 +284,10 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
       found === undefined && bySays === undefined && !olderMayExist && afterKey !== null && afterKey !== undefined
         ? afterRowId(state, afterKey)
         : null
-    const placed = found ?? bySays ?? byId
-    const anchor = afterKey === null || placed === -1 ? top : afterKey === undefined ? end : (placed ?? end)
+    // A note with no row of its own (a command typed into a running turn, a completion that came while another chat showed): its time places it.
+    const byTime = afterKey === undefined && note.at !== undefined ? placeByTime(note.at) : undefined
+    const placed = found ?? bySays ?? byId ?? byTime
+    const anchor = afterKey === null || placed === -1 ? top : afterKey === undefined ? (byTime ?? end) : (placed ?? end)
     floor = Math.max(floor, anchor)
     const item: OutputItem = { kind: 'output', key: note.key, ...(note.command ? { command: note.command } : {}), text: note.text, format: note.format }
     after.set(floor, [...(after.get(floor) ?? []), item])

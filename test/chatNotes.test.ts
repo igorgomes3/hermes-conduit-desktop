@@ -255,6 +255,36 @@ describe('withChatNotes', () => {
     expect(withChatNotes(state(row('row-10')), [note('note-4', 'live-7')]).items.map(i => i.key)).toEqual(['row-10', 'note-4'])
   })
 
+  it('places a note with no drawn anchor after the newest row older than its time', () => {
+    const said = (id: number, time: number) => ({ kind: 'assistant', key: `row-${id}`, text: `row-${id}`, streaming: false, at: time }) as TranscriptItem
+    const steer = { key: 'note-steer', at: 150, text: 'Steer queued', format: 'plain', command: '/steer next' } as ChatNote
+    expect(withChatNotes(state(said(1, 100), said(2, 200), said(3, 300)), [steer]).items.map(i => i.key)).toEqual([
+      'row-1',
+      'note-steer',
+      'row-2',
+      'row-3'
+    ])
+    const late = { key: 'note-late', at: 400, text: 'late', format: 'plain' } as ChatNote
+    expect(withChatNotes(state(said(1, 100), said(2, 200)), [late]).items.map(i => i.key)).toEqual(['row-1', 'row-2', 'note-late'])
+  })
+
+  it('drops old steering receipts and unanchored duplicates when the chat is read', () => {
+    const raw = [
+      { key: 'note-steer', text: '⏩ Steer queued', format: 'plain', command: '/steer https://example.test' },
+      { key: 'note-bg-copy', text: '[bg bg_1]\nDone.', format: 'plain' },
+      { key: 'note-bg-again', text: '[bg bg_1]\nDone.', format: 'plain' },
+      { key: 'note-bg-anchored', after: 'row-1', text: '[bg bg_1]\nDone.', format: 'plain' }
+    ]
+    localStorage.setItem('conduit.chatNotes.v1', JSON.stringify([['chat', raw]]))
+    expect(chatNotes('chat').map(note => note.key)).toEqual(['note-bg-anchored'])
+  })
+
+  it('keeps one copy of an answer delivered again', () => {
+    addChatNote('chat', { text: 'Same answer.', format: 'markdown' })
+    addChatNote('chat', { text: 'Same answer.', format: 'markdown' })
+    expect(chatNotes('chat').map(note => note.text)).toEqual(['Same answer.'])
+  })
+
   it('keeps the end placement when older pages may still hold the anchor', () => {
     expect(withChatNotes(state(row('row-10'), row('row-12')), [note('note-5', 'row-4')], true).items.map(i => i.key)).toEqual([
       'row-10',

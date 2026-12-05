@@ -929,9 +929,16 @@ export function openConnection(state: TranscriptState): ConnectionCard | null {
 }
 
 /** A command's output or a note, after what's there (a live reply's words stay above it). */
+/** The job a background answer's header names (`[bg bg_x]`), when it names one: a completion delivered again is that job's note. */
+export function backgroundNoteId(text: string): string | null {
+  const match = /^\[bg ([^\]\n]+)\]/.exec(text)
+  return match ? match[1]! : null
+}
+
 export function addOutput(state: TranscriptState, output: { command?: string; text: string; format: OutputItem['format'] }): TranscriptState {
-  // A completion the gateway sends again after a reconnect is the same note, not another card.
-  if (state.items.some(item => item.kind === 'output' && item.text === output.text && item.command === output.command && item.format === output.format)) return state
+  // A completion the gateway sends again after a reconnect is the same job, not another card.
+  const job = backgroundNoteId(output.text)
+  if (job && state.items.some(item => item.kind === 'output' && backgroundNoteId(item.text) === job)) return state
   // A key no other launch gives, as the chat keeps its notes across them (chatNotes.ts).
   return { ...state, items: [...seal(state.items), { kind: 'output', key: newNoteKey(), ...output, at: Date.now() }] }
 }

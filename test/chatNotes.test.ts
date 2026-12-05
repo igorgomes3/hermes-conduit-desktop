@@ -7,7 +7,7 @@ import { forgetTranscripts } from '../src/renderer/src/state/transcriptCache'
 import { forgetChatLengths } from '../src/renderer/src/state/chatLength'
 import { useTranscript } from '../src/renderer/src/state/transcriptStore'
 import { addChatNote, chatNotes, forgetChatNote, forgetChatNotes, MAX_CHAT_NOTES, rememberChatNotes, withChatNotes, type ChatNote } from '../src/renderer/src/state/chatNotes'
-import type { TranscriptItem, TranscriptState } from '../src/renderer/src/state/transcript'
+import { addOutput, type TranscriptItem, type TranscriptState } from '../src/renderer/src/state/transcript'
 
 type Event = { type: string; session_id?: string; payload?: unknown }
 let listeners: ((event: Event) => void)[] = []
@@ -279,10 +279,20 @@ describe('withChatNotes', () => {
     expect(chatNotes('chat').map(note => note.key)).toEqual(['note-bg-anchored'])
   })
 
-  it('keeps one copy of an answer delivered again', () => {
+  it('keeps one copy of a background answer delivered again, and keeps other repeated output', () => {
+    addChatNote('chat', { text: '[bg bg_9]\nSame answer.', format: 'markdown' })
+    addChatNote('chat', { text: '[bg bg_9]\nSame answer.', format: 'markdown' })
     addChatNote('chat', { text: 'Same answer.', format: 'markdown' })
     addChatNote('chat', { text: 'Same answer.', format: 'markdown' })
-    expect(chatNotes('chat').map(note => note.text)).toEqual(['Same answer.'])
+    expect(chatNotes('chat').map(note => note.text)).toEqual(['[bg bg_9]\nSame answer.', 'Same answer.', 'Same answer.'])
+  })
+
+  it('adds a background completion once, but keeps repeated command output', () => {
+    const empty = { items: [], running: false } as TranscriptState
+    const once = addOutput(empty, { text: '[bg bg_1]\nDone.', format: 'markdown' })
+    expect(addOutput(once, { text: '[bg bg_1]\nDone.', format: 'markdown' })).toBe(once)
+    const help = addOutput(empty, { command: '/help', text: 'Same help.', format: 'markdown' })
+    expect(addOutput(help, { command: '/help', text: 'Same help.', format: 'markdown' }).items).toHaveLength(2)
   })
 
   it('keeps the end placement when older pages may still hold the anchor', () => {

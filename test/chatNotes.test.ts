@@ -684,6 +684,21 @@ describe('withChatNotes', () => {
     expect((replies[0] as { text: string }).text).toBe('AB')
   })
 
+  it('keeps an old note before reasoning still streaming when a page arrives', () => {
+    const stored = (id: number, time: number) =>
+      ({ kind: 'assistant', key: `row-${id}`, text: `row-${id}`, streaming: false, at: time }) as TranscriptItem
+    const opened = withChatNotes({ items: [stored(10, 100_000)], running: true } as TranscriptState, [
+      { key: 'note-old', at: 80_000, text: 'Old.', format: 'plain' }
+    ])
+    const thinking = { kind: 'thinking', key: 't-1', text: 'A', streaming: true } as TranscriptItem
+    const paged = reanchorChatNotes(prependOlder({ ...opened, running: true, items: [...opened.items, thinking] }, [stored(9, 90_000)]))
+    expect(paged.items.map(item => item.key)).toEqual(['row-9', 'row-10', 'note-old', 't-1'])
+    const next = applyEvent(paged, { type: 'reasoning.delta', payload: { text: 'B' } })
+    const thoughts = next.items.filter(item => item.kind === 'thinking')
+    expect(thoughts).toHaveLength(1)
+    expect((thoughts[0] as { text: string }).text).toBe('AB')
+  })
+
   it('leaves a live output where it was when an older page arrives', () => {
     const stored = { kind: 'user', key: 'row-10', text: 'ten', at: 100 } as TranscriptItem
     const thinking = { kind: 'thinking', key: 't-live', text: 'thinking', streaming: true } as TranscriptItem

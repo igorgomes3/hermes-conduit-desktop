@@ -192,6 +192,10 @@ export interface OutputItem {
   format: 'plain' | 'markdown'
   /** When it was printed: a kept note goes back after the rows older than it (chatNotes.ts). */
   at?: number
+  /** The side agent's job id: a completion delivered again is that job's one note, and settles its pending line. */
+  job?: string
+  /** A side agent's "the answer will appear here" line, drawn only while the job runs, never kept. */
+  pending?: true
 }
 
 /** A self-improvement review Hermes ran after a turn: what it saved to memory or skills. */
@@ -955,7 +959,9 @@ export function applyEvent(state: TranscriptState, event: { type: string; payloa
     case 'btw.complete':
     case 'background.complete': {
       const note = sideAgentAnswer(event)
-      return note ? addOutput(state, { text: note, format: 'markdown' }) : state
+      return note
+        ? addOutput(state, { text: note.text, format: 'markdown', ...(note.job ? { job: note.job } : {}) })
+        : state
     }
     case 'message.interrupted':
     case 'session.interrupted': {
@@ -1020,10 +1026,35 @@ export function backgroundNoteId(text: string): string | null {
   return match ? match[1]! : null
 }
 
-export function addOutput(state: TranscriptState, output: { command?: string; text: string; format: OutputItem['format'] }): TranscriptState {
-  // A completion the gateway sends again after a reconnect is the same job, not another card.
-  const job = backgroundNoteId(output.text)
-  if (job && state.items.some(item => item.kind === 'output' && backgroundNoteId(item.text) === job)) return state
+export function addOutput(
+  state: TranscriptState,
+  output: { command?: string; text: string; format: OutputItem['format']; job?: string; pending?: true }
+): TranscriptState {
+  // A side agent's one note per job: its pending line is settled by the answer in place, and a
+  // completion the gateway sends again after a reconnect is the same job, not another card.
+  const job = output.job ?? backgroundNoteId(output.text) ?? undefined
+  if (job) {
+    const at = state.items.findIndex(item => item.kind === 'output' && (item.job ?? backgroundNoteId(item.text)) === job)
+    if (at !== -1) {
+      const pendingItem = state.items[at] as OutputItem
+      if (output.pending || !pendingItem.pending) return state
+      // The answer takes the pending line's place, without the queue header or the waiting command line.
+      const { pending: _pending, command: _command, ...rest } = pendingItem
+      const items = [...state.items]
+      items[at] = { ...rest, text: output.text, format: output.format, ...(output.command ? { command: output.command } : {}) }
+      return { ...state, items }
+    }
+  }
+  // A gateway that didn't name the job (or an older event): one waiting line can only be this answer.
+  if (!output.pending) {
+    const waiting = state.items.flatMap((item, index) => (item.kind === 'output' && item.pending ? [index] : []))
+    if (waiting.length === 1) {
+      const { pending: _pending, command: _command, ...rest } = state.items[waiting[0]!] as OutputItem
+      const items = [...state.items]
+      items[waiting[0]!] = { ...rest, text: output.text, format: output.format, ...(output.command ? { command: output.command } : {}) }
+      return { ...state, items }
+    }
+  }
   // A key no other launch gives, as the chat keeps its notes across them (chatNotes.ts).
   return { ...state, items: [...seal(state.items), { kind: 'output', key: newNoteKey(), ...output, at: Date.now() }] }
 }
@@ -1369,10 +1400,13 @@ function joinAround(items: TranscriptItem[], index: number, turnFrom?: number): 
  * A `/btw` or `/background` answer's note, or null when the event isn't one
  * (a step summary's question, from here or the phone, labels a run instead).
  */
-export function sideAgentAnswer(event: { type: string; payload?: unknown }): string | null {
+export function sideAgentAnswer(event: { type: string; payload?: unknown }): { text: string; job?: string } | null {
   if (event.type !== 'btw.complete' && event.type !== 'background.complete') return null
   const payload = payloadOf(event)
   const text = str(payload.text)
   if (!text || (event.type === 'btw.complete' && isQuestion(str(payload.question)))) return null
-  return sideAgentNote(event.type === 'btw.complete' ? 'btw' : 'background', str(payload.task_id) ?? '', text, str(payload.question))
+  const job = str(payload.task_id) || undefined
+  // A background answer is the answer itself: its job id is kept beside it, not printed as a queue label.
+  if (event.type === 'background.complete') return { text, ...(job ? { job } : {}) }
+  return { text: sideAgentNote('btw', job ?? '', text, str(payload.question)), ...(job ? { job } : {}) }
 }

@@ -14,6 +14,7 @@
  */
 import { backgroundNoteId, type OutputItem, type TranscriptItem, type TranscriptState } from './transcript'
 import { isResetCommand } from './slash'
+import catalog from '../../../shared/strings.json'
 
 export interface ChatNote {
   /** The note's item key, unique across launches (`note-…`). */
@@ -27,6 +28,10 @@ export interface ChatNote {
   command?: string
   text: string
   format: OutputItem['format']
+  /** The side agent's job id: a completion delivered again is that job's one note. */
+  job?: string
+  /** A side agent's "the answer will appear here" line, shown only while the job runs, never kept. */
+  pending?: true
 }
 
 const STORAGE_KEY = 'conduit.chatNotes.v1'
@@ -55,8 +60,31 @@ const isNote = (note: unknown): note is ChatNote => {
     (n.after === undefined || n.after === null || typeof n.after === 'string') &&
     (n.afterSays === undefined || typeof n.afterSays === 'string') &&
     (n.at === undefined || typeof n.at === 'number') &&
-    (n.command === undefined || typeof n.command === 'string')
+    (n.command === undefined || typeof n.command === 'string') &&
+    (n.job === undefined || typeof n.job === 'string') &&
+    (n.pending === undefined || n.pending === true)
   )
+}
+
+/** The side agents' two "the answer will appear here" lines, in every language the app ships: old ones were kept as notes. */
+const PENDING_TEXTS = new Set<string>([
+  'Started in the background. The answer will appear here.',
+  'Answering from a snapshot of this chat. The answer will appear here.'
+])
+for (const key of [...PENDING_TEXTS]) {
+  const translations = (catalog as Record<string, Record<string, string> | undefined>)[key]
+  if (translations) for (const said of Object.values(translations)) PENDING_TEXTS.add(said)
+}
+
+/** A side agent's waiting line: drawn while it runs, never kept, so a finished job leaves no queue receipt behind. */
+const isPendingNote = (note: Pick<ChatNote, 'text' | 'pending'>) => note.pending === true || PENDING_TEXTS.has(note.text)
+
+/** The job a note belongs to, from its field or an old `[bg bg_x]` header. */
+const jobOf = (note: Pick<ChatNote, 'text' | 'job'>): string | null => note.job ?? backgroundNoteId(note.text) ?? null
+
+/** An old background answer's header (`[bg bg_x]`) is bookkeeping, not part of the answer. */
+export function backgroundAnswerText(text: string): string {
+  return text.replace(/^\[bg [^\]\n]+\]\r?\n/, '')
 }
 
 /**
@@ -153,9 +181,17 @@ function notesIn(state: TranscriptState): ChatNote[] {
   let pastStored = false
   for (const item of state.items) {
     if (item.kind === 'output') {
-      if (isResetReceipt(item)) continue
+      if (isResetReceipt(item) || item.pending) continue
       const place = pastStored ? {} : { after, ...(afterSays ? { afterSays } : {}) }
-      found.push({ key: item.key, ...place, ...(item.at !== undefined ? { at: item.at } : {}), ...(item.command ? { command: item.command } : {}), text: item.text, format: item.format })
+      found.push({
+        key: item.key,
+        ...place,
+        ...(item.at !== undefined ? { at: item.at } : {}),
+        ...(item.command ? { command: item.command } : {}),
+        ...(item.job ? { job: item.job } : {}),
+        text: item.text,
+        format: item.format
+      })
     } else if (isRow(item)) {
       after = item.key
       afterSays = rowSays(item)
@@ -176,8 +212,8 @@ export function rememberChatNotes(chat: string, state: TranscriptState): void {
   const known = new Set(kept.map(note => note.key))
   const fresh = drawn.filter(note => {
     if (known.has(note.key)) return false
-    const job = backgroundNoteId(note.text)
-    return !job || !kept.some(before => backgroundNoteId(before.text) === job)
+    const job = jobOf(note)
+    return !job || !kept.some(before => jobOf(before) === job)
   })
   if (!fresh.length) return
   store.notes.set(chat, [...kept, ...fresh])
@@ -186,13 +222,15 @@ export function rememberChatNotes(chat: string, state: TranscriptState): void {
 
 /** A note for a chat that isn't on screen any more (a command that ended after the chat was left). */
 export function addChatNote(chat: string, note: Omit<ChatNote, 'key' | 'after' | 'at'>): void {
-  if (isResetReceipt(note)) return
+  if (isResetReceipt(note) || note.pending) return
   const store = load()
   const kept = store.notes.get(chat) ?? []
   // The same background job delivered again (a reconnect) is one note, not another card.
-  const job = backgroundNoteId(note.text)
-  if (job && kept.some(before => backgroundNoteId(before.text) === job)) return
-  store.notes.set(chat, [...kept, { key: newNoteKey(), ...note, at: Date.now() }])
+  const job = jobOf(note)
+  if (job && kept.some(before => jobOf(before) === job)) return
+  // A completed job takes its old waiting line with it.
+  const rest = job ? kept.filter(before => !isPendingNote(before)) : kept
+  store.notes.set(chat, [...rest, { key: newNoteKey(), ...note, at: Date.now() }])
   save(store, chat)
 }
 
@@ -219,24 +257,46 @@ export function chatNotes(chat: string): readonly ChatNote[] {
   const store = load()
   const kept = store.notes.get(chat)
   if (!kept) return []
+  let changed = false
+  // Older builds kept the side agent's waiting line and the answer's `[bg bg_x]` header: drop the first,
+  // keep the job from the second, and draw only the answer.
+  const migrated: ChatNote[] = []
+  for (const note of kept) {
+    if (isPendingNote(note)) {
+      changed = true
+      continue
+    }
+    const text = backgroundAnswerText(note.text)
+    const job = jobOf(note)
+    if ((job && !note.job) || text !== note.text) {
+      changed = true
+      migrated.push({ ...note, ...(job && !note.job ? { job } : {}), text })
+    } else migrated.push(note)
+  }
   const anchoredJobs = new Set(
-    kept
+    migrated
       .filter(note => note.after !== undefined || note.at !== undefined)
-      .map(note => backgroundNoteId(note.text))
+      .map(note => jobOf(note))
       .filter((job): job is string => !!job)
   )
   const seenJobs = new Set<string>()
-  const cleaned = kept.filter(note => {
+  const cleaned = migrated.filter(note => {
     if (note.after !== undefined || note.at !== undefined) return true
     // A steering receipt has no row that could place it, and a background answer delivered twice reads twice.
-    if (isSteerReceipt(note)) return false
-    const job = backgroundNoteId(note.text)
+    if (isSteerReceipt(note)) {
+      changed = true
+      return false
+    }
+    const job = jobOf(note)
     if (!job) return true
-    if (anchoredJobs.has(job) || seenJobs.has(job)) return false
+    if (anchoredJobs.has(job) || seenJobs.has(job)) {
+      changed = true
+      return false
+    }
     seenJobs.add(job)
     return true
   })
-  if (cleaned.length === kept.length) return kept
+  if (!changed && cleaned.length === kept.length) return kept
   if (cleaned.length) store.notes.set(chat, cleaned)
   else store.notes.delete(chat)
   save(store)
@@ -258,20 +318,29 @@ export function newNoteKey(): string {
  * never at the end among newer turns (desktop#1325).
  */
 export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[]): TranscriptState {
-  if (!kept.length) return state
-  const drawn = new Set(state.items.map(item => item.key))
-  const missing = kept.filter(note => !drawn.has(note.key) && !isResetReceipt(note))
-  if (!missing.length) return state
+  // A waiting line kept in the transcript of a chat left open is settled by the answer kept for it:
+  // the reopen draws the answer, never the old queue receipt too.
+  const waiting = state.items.some(item => item.kind === 'output' && item.pending)
+  let base = state
+  if (waiting) {
+    const jobs = new Set(kept.map(jobOf).filter((job): job is string => !!job))
+    const items = state.items.filter(item => !(item.kind === 'output' && item.pending && (!item.job || jobs.has(item.job))))
+    if (items.length !== state.items.length) base = { ...state, items }
+  }
+  if (!kept.length) return base
+  const drawn = new Set(base.items.map(item => item.key))
+  const missing = kept.filter(note => !drawn.has(note.key) && !isResetReceipt(note) && !isPendingNote(note))
+  if (!missing.length) return base
   const at = new Map<string, number>()
   // The last row drawn saying each thing: a re-stored row's new place.
   const says = new Map<string, number>()
-  state.items.forEach((item, index) => {
+  base.items.forEach((item, index) => {
     at.set(item.key, index)
     const said = rowSays(item)
     if (said) says.set(said, index)
   })
   // The rows' times, for a note whose anchor is a live one or a hidden command row: after the last row older than it.
-  const times = state.items.map(item => (item.kind === 'output' ? undefined : 'at' in item && typeof item.at === 'number' ? item.at : undefined))
+  const times = base.items.map(item => (item.kind === 'output' ? undefined : 'at' in item && typeof item.at === 'number' ? item.at : undefined))
   const placeByTime = (time: number): number | undefined => {
     let placed: number | undefined
     times.forEach((rowAt, index) => {
@@ -282,34 +351,41 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[])
   // The notes by the item they go after: -1 is the top, items.length - 1 the end.
   const after = new Map<number, OutputItem[]>()
   // A long-chat notice stays above the notes, as prependOlder expects it to lead.
-  const top = state.items[0]?.key === 'long-chat' ? 0 : -1
+  const top = base.items[0]?.key === 'long-chat' ? 0 : -1
   let floor = top
   for (const note of missing) {
-    const end = state.items.length - 1
+    const end = base.items.length - 1
     const afterKey = note.after
     const found = afterKey === undefined || afterKey === null ? undefined : at.get(afterKey)
     // A compaction stores its kept rows under new ids: place the note by the old row's words, then by its id.
     const bySays = found === undefined && note.afterSays !== undefined ? says.get(note.afterSays) : undefined
     const byId =
       found === undefined && bySays === undefined && afterKey !== null && afterKey !== undefined
-        ? afterRowId(state, afterKey)
+        ? afterRowId(base, afterKey)
         : null
     // A note with no row of its own (a command typed into a running turn, a completion that came while another chat showed): its time places it.
     const byTime = afterKey === undefined && note.at !== undefined ? placeByTime(note.at) : undefined
     const placed = found ?? bySays ?? byId ?? byTime
     const anchor = afterKey === null || placed === -1 ? top : afterKey === undefined ? (byTime ?? end) : (placed ?? end)
     floor = Math.max(floor, anchor)
-    const item: OutputItem = { kind: 'output', key: note.key, ...(note.command ? { command: note.command } : {}), text: note.text, format: note.format }
+    const item: OutputItem = {
+      kind: 'output',
+      key: note.key,
+      ...(note.command ? { command: note.command } : {}),
+      ...(note.job ? { job: note.job } : {}),
+      text: backgroundAnswerText(note.text),
+      format: note.format
+    }
     after.set(floor, [...(after.get(floor) ?? []), item])
   }
   const items: TranscriptItem[] = [...(after.get(-1) ?? [])]
-  state.items.forEach((item, index) => items.push(item, ...(after.get(index) ?? [])))
+  base.items.forEach((item, index) => items.push(item, ...(after.get(index) ?? [])))
   // The turn boundary is an index: a note put above it moves it down by that note, as prependOlder does.
   let above = 0
-  if (state.turnFrom !== undefined) {
-    for (const [floor, list] of after) if (floor < state.turnFrom) above += list.length
+  if (base.turnFrom !== undefined) {
+    for (const [floor, list] of after) if (floor < base.turnFrom) above += list.length
   }
-  return state.turnFrom === undefined ? { ...state, items } : { ...state, items, turnFrom: state.turnFrom + above }
+  return base.turnFrom === undefined ? { ...base, items } : { ...base, items, turnFrom: base.turnFrom + above }
 }
 
 /** The index of the last drawn `row-` older than `anchor`; -1 when every drawn row is newer. */

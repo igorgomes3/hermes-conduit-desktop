@@ -6,9 +6,20 @@ import { useChat } from '../src/renderer/src/state/useChat'
 import { forgetTranscripts } from '../src/renderer/src/state/transcriptCache'
 import { forgetChatLengths } from '../src/renderer/src/state/chatLength'
 import { useTranscript } from '../src/renderer/src/state/transcriptStore'
-import { addChatNote, chatNotes, forgetChatNote, forgetChatNotes, MAX_CHAT_NOTES, rememberChatNotes, withChatNotes, withoutChatNote, type ChatNote } from '../src/renderer/src/state/chatNotes'
+import {
+  addChatNote,
+  chatNotes,
+  forgetChatNote,
+  forgetChatNotes,
+  MAX_CHAT_NOTES,
+  reanchorChatNotes,
+  rememberChatNotes,
+  withChatNotes,
+  withoutChatNote,
+  type ChatNote
+} from '../src/renderer/src/state/chatNotes'
 import { forgetBackgroundJobs } from '../src/renderer/src/state/backgroundJobs'
-import { addOutput, emptyTranscript, type TranscriptItem, type TranscriptState } from '../src/renderer/src/state/transcript'
+import { addOutput, applyEvent, emptyTranscript, prependOlder, type TranscriptItem, type TranscriptState } from '../src/renderer/src/state/transcript'
 
 type Event = { type: string; session_id?: string; payload?: unknown }
 let listeners: ((event: Event) => void)[] = []
@@ -20,6 +31,8 @@ let holdBackground = false
 let backgroundResult: Record<string, unknown> = { task_id: 'bg_started' }
 /** Added to the live session a resume hands back, so a chat can come back under another one. */
 let liveSuffix = ''
+/** The chats whose resume says a turn is still running. */
+let resumesRunning: Record<string, boolean> = {}
 
 beforeEach(() => {
   forgetTranscripts()
@@ -33,11 +46,15 @@ beforeEach(() => {
   holdBackground = false
   backgroundResult = { task_id: 'bg_started' }
   liveSuffix = ''
+  resumesRunning = {}
   ;(window as unknown as { conduit: unknown }).conduit = {
     rpcOutcome: (method: string, params: Record<string, unknown>) => {
       if (method === 'session.resume') {
         const id = String(params.session_id)
-        return Promise.resolve({ ok: true, result: { session_id: `live-${id}${liveSuffix}`, stored_session_id: id, messages: resumes[id] ?? [] } })
+        return Promise.resolve({
+          ok: true,
+          result: { session_id: `live-${id}${liveSuffix}`, stored_session_id: id, messages: resumes[id] ?? [], running: resumesRunning[id] === true }
+        })
       }
       if (method === 'prompt.btw') return new Promise(resolve => (heldBtw = () => resolve({ ok: true, result: { task_id: 'btw_started' } })))
       if (method === 'prompt.background') {
@@ -279,6 +296,22 @@ describe("a chat's own notes (issue 3394)", () => {
     expect(notes).toHaveLength(1)
     expect(notes[0]).toMatchObject({ text: 'Logs are clean.', job: 'bg_slow' })
     expect(notes[0]).not.toHaveProperty('pending')
+  })
+
+  it('keeps a running turn whole when an old note goes above its rows', async () => {
+    resumes.a = rows(1, 'one')
+    resumesRunning.a = true
+    // The note followed a row older than the page this chat opened on: it draws above the page.
+    addChatNote('h1\ndefault\na', { key: 'note-old', after: 'row-0', text: 'Old answer.', format: 'markdown', job: 'bg_old' })
+    const hook = mount({ storedId: 'a' })
+    await settle()
+    expect(hook.result().transcript.items.map(item => item.key)).toEqual(['note-old', 'row-1', 'row-2'])
+    // The note is before the turn, so the turn still begins after the old reply.
+    expect(hook.result().transcript.turnFrom).toBe(3)
+    // A reply delivered whole, with no deltas, is drawn: the old reply isn't taken for this turn's.
+    emit({ type: 'message.complete', session_id: 'live-a', payload: { text: 'Fresh answer.' } })
+    expect(words(hook.result().transcript).at(-1)).toBe('Fresh answer.')
+    expect(hook.result().transcript.items.filter(item => item.kind === 'output')).toHaveLength(1)
   })
 
   it("doesn't let another command take a /bg waiting line", async () => {
@@ -632,19 +665,6 @@ describe('withChatNotes', () => {
     ])
   })
 
-  it('moves a running turn\'s boundary down by the notes it puts above it (desktop#1325 review)', () => {
-    const running = (turnFrom: number): TranscriptState => ({ ...state(row('row-10'), row('row-12')), running: true, turnFrom })
-    // A note above the window, as the resume sets the boundary past its rows: each row moves down by one.
-    const top = withChatNotes(running(2), [note('note-5', 'row-4')])
-    expect(top.items.map(i => i.key)).toEqual(['note-5', 'row-10', 'row-12'])
-    expect(top.turnFrom).toBe(3)
-    // A note placed before the turn's first row moves it down too; one after that row leaves it be.
-    expect(withChatNotes(running(1), [note('note-8', 'row-11')]).turnFrom).toBe(2)
-    expect(withChatNotes(running(1), [note('note-9', 'row-12')]).turnFrom).toBe(1)
-    // With no turn running there is no boundary to move.
-    expect(withChatNotes(state(row('row-10')), [note('note-5', 'row-4')]).turnFrom).toBeUndefined()
-  })
-
   it('moves a running turn\'s boundary up when a note above it is removed (desktop#1325 review)', () => {
     const output = (key: string): TranscriptItem => ({ kind: 'output', key, text: key, format: 'plain' }) as TranscriptItem
     const running = { items: [output('note-a'), row('row-1'), row('row-2')], running: true, turnFrom: 2 } as TranscriptState
@@ -657,6 +677,43 @@ describe('withChatNotes', () => {
     expect(below.turnFrom).toBe(1)
     // A key that isn't drawn hands the state back as it was.
     expect(withoutChatNote(running, 'note-z')).toBe(running)
+  })
+
+  it('keeps the running turn boundary when a note is drawn above it', () => {
+    const reply = { kind: 'assistant', key: 'row-2', text: 'old reply', streaming: false } as TranscriptItem
+    const running = { items: [row('row-1'), reply], running: true, turnFrom: 2 } as TranscriptState
+    const placed = withChatNotes(running, [note('note-old', 'row-0')])
+    expect(placed.items.map(item => item.key)).toEqual(['note-old', 'row-1', 'row-2'])
+    expect(placed.turnFrom).toBe(3)
+    // The turn's reply delivered whole, without deltas, is still drawn after the old one.
+    const done = applyEvent(placed, { type: 'message.complete', payload: { text: 'fresh reply' } })
+    expect(done.items.map(item => (item.kind === 'assistant' ? item.text : item.key))).toEqual(['note-old', 'row-1', 'old reply', 'fresh reply'])
+  })
+
+  it('moves a provisional note beside its row when the page holding that row arrives', () => {
+    const opened = withChatNotes(state(row('row-10'), row('row-12')), [note('note-page', 'row-4')])
+    expect(opened.items.map(item => item.key)).toEqual(['note-page', 'row-10', 'row-12'])
+    const next = reanchorChatNotes(prependOlder(opened, [row('row-1'), row('row-2'), row('row-4'), row('row-6')]))
+    expect(next.items.map(item => item.key)).toEqual(['row-1', 'row-2', 'row-4', 'note-page', 'row-6', 'row-10', 'row-12'])
+  })
+
+  it('reads a reasoning row id as its stored row', () => {
+    const thinking = { kind: 'thinking', key: 'row-5-r', text: 'thinking', streaming: false } as TranscriptItem
+    expect(withChatNotes(state(thinking, row('row-6')), [note('note-after-row-5', 'row-5')]).items.map(item => item.key)).toEqual([
+      'row-5-r',
+      'note-after-row-5',
+      'row-6'
+    ])
+  })
+
+  it('takes no comparable row id as an unknown place, not as the top', () => {
+    const unnumbered = { kind: 'user', key: 'h-1', text: 'one' } as TranscriptItem
+    expect(withChatNotes(state(unnumbered), [note('note-unknown', 'row-5')]).items.map(item => item.key)).toEqual(['h-1', 'note-unknown'])
+  })
+
+  it("doesn't let an unseated old note drag a placed one to the end", () => {
+    const placed = withChatNotes(state(row('row-1'), row('row-2')), [note('note-legacy', undefined), note('note-placed', 'row-1')])
+    expect(placed.items.map(item => item.key)).toEqual(['row-1', 'note-placed', 'row-2', 'note-legacy'])
   })
 
   it('keeps a long-chat notice above a note that goes to the top', () => {

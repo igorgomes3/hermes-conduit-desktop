@@ -7,7 +7,7 @@ import { useTranscript } from '../src/renderer/src/state/transcriptStore'
 import { forgetTranscripts } from '../src/renderer/src/state/transcriptCache'
 import { newestPages, olderRows, storedRow } from '../src/renderer/src/state/longChat'
 import { forgetChatLengths, noteChatLength } from '../src/renderer/src/state/chatLength'
-import { forgetChatNotes, rememberChatNotes } from '../src/renderer/src/state/chatNotes'
+import { addChatNote, forgetChatNotes, rememberChatNotes } from '../src/renderer/src/state/chatNotes'
 import { keyOf } from '../src/renderer/src/state/transcriptCache'
 import { prependOlder } from '../src/renderer/src/state/transcript'
 import type { HistoryRow, TranscriptItem, TranscriptState } from '../src/renderer/src/state/transcript'
@@ -250,6 +250,24 @@ describe('a chat opened on its newest stored page (desktop#291)', () => {
     expect(hook.result().olderRows).toBe(false)
     const keys = hook.result().transcript.items.map(i => i.key)
     expect(keys.indexOf('note-1')).toBe(keys.indexOf('row-200') + 1)
+    hook.unmount()
+  })
+
+  it('moves an old note beside its row when the page holding that row arrives', async () => {
+    pages[0] = page(501, 500)
+    pages[500] = page(1, 500)
+    addChatNote(keyOf('big', undefined), { key: 'note-250', after: 'row-250', text: 'Old answer.', format: 'markdown' })
+    const hook = mount('big')
+    await settle()
+    // Its row is older than the page the chat opened on: the note draws above the page.
+    expect(hook.result().transcript.items[0]!.key).toBe('note-250')
+    await act(async () => {
+      await hook.result().loadOlder()
+    })
+    const keys = hook.result().transcript.items.map(item => item.key)
+    const at = keys.indexOf('note-250')
+    expect(keys[at - 1]).toBe('row-250')
+    expect(keys[at + 1]).toBe('row-251')
     hook.unmount()
   })
 

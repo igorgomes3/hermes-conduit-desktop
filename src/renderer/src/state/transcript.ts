@@ -196,6 +196,10 @@ export interface OutputItem {
   job?: string
   /** A side agent's "the answer will appear here" line, drawn only while the job runs, never kept. */
   pending?: true
+  /** The stored row it followed, kept so a page read later moves it back beside that row (chatNotes.ts). */
+  after?: string | null
+  /** What that row said, when a compaction re-stored it under another id (chatNotes.ts). */
+  afterSays?: string
 }
 
 /** A self-improvement review Hermes ran after a turn: what it saved to memory or skills. */
@@ -1078,9 +1082,25 @@ export function prependOlder(state: TranscriptState, items: TranscriptItem[]): T
   if (!fresh.length) return state
   let at = 0
   while (at < state.items.length && state.items[at]!.key === 'long-chat') at++
-  // The turn boundary is an index: rows read above it move it down by just the new rows.
-  const turnFrom = state.turnFrom === undefined ? undefined : state.turnFrom + fresh.length
-  return { ...state, items: [...state.items.slice(0, at), ...fresh, ...state.items.slice(at)], turnFrom }
+  const merged = [...state.items.slice(0, at), ...fresh, ...state.items.slice(at)]
+  const turnFrom = turnBoundaryAfter(state, merged)
+  return { ...state, items: merged, ...(turnFrom !== undefined ? { turnFrom } : {}) }
+}
+
+/**
+ * The running turn's `turnFrom` once `items` replaces `from.items`: the item
+ * the boundary named keeps it, so rows or notes inserted above it move the
+ * boundary and one at the end stays at the end. Removing the item the
+ * boundary named falls back to its old place, never past the end.
+ */
+export function turnBoundaryAfter(from: TranscriptState, items: TranscriptItem[]): number | undefined {
+  const at = from.turnFrom
+  if (at === undefined) return undefined
+  if (at >= from.items.length) return items.length
+  const key = from.items[at]?.key
+  if (key === undefined) return Math.min(at, items.length)
+  const moved = items.findIndex(item => item.key === key)
+  return moved === -1 ? Math.min(at, items.length) : moved
 }
 
 /**

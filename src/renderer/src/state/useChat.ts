@@ -18,7 +18,7 @@ import { gateway, GatewayError } from '../gateway'
 import { approvalsOff, noteApprovalModeSaved, onApprovalModeSaved, readApprovalMode, readAuthorityApprovalMode, type ApprovalMode } from './approvalMode'
 import { updateConfig, withValue } from './profileConfig'
 import { forgetTranscripts, keepTranscript, keptOlderAt, keptTranscript, keyOf } from './transcriptCache'
-import { addChatNote, chatNotes, forgetChatNote, noteSeat, rememberChatNotes, withChatNotes, withoutChatNote, withoutResetReceipts } from './chatNotes'
+import { addChatNote, chatNotes, forgetChatNote, noteSeat, reanchorChatNotes, rememberChatNotes, withChatNotes, withoutChatNote, withoutResetReceipts } from './chatNotes'
 import {
   backgroundJob,
   backgroundJobSettled,
@@ -366,7 +366,8 @@ function reducer(state: TranscriptState, action: Action): TranscriptState {
     case 'reactions':
       return setReactions(state, action.key, action.reactions, action.rowId)
     case 'older':
-      return prependOlder(state, action.items)
+      // The page arrives above the notes: one whose row is on it moves back beside that row.
+      return reanchorChatNotes(prependOlder(state, action.items))
   }
 }
 

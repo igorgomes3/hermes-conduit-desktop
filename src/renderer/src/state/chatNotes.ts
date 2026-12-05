@@ -12,7 +12,7 @@
  * their order either way. Kept per dashboard, profile and chat
  * (transcriptCache's keyOf), across launches.
  */
-import type { OutputItem, TranscriptItem, TranscriptState } from './transcript'
+import { backgroundNoteId, type OutputItem, type TranscriptItem, type TranscriptState } from './transcript'
 import { isResetCommand } from './slash'
 
 export interface ChatNote {
@@ -129,10 +129,6 @@ function isResetReceipt(item: { command?: string }): boolean {
   return item.command !== undefined && isResetCommand(item.command)
 }
 
-/** A note as the same receipt: what it printed, with the same command and format. */
-const sameNote = (a: Pick<ChatNote, 'text' | 'command' | 'format'>, b: Pick<ChatNote, 'text' | 'command' | 'format'>) =>
-  a.text === b.text && a.command === b.command && a.format === b.format
-
 /** A `/steer` receipt: old ones with no row or time were drawn at the end forever. */
 const isSteerReceipt = (note: ChatNote) => {
   const command = (note.command ?? '').trim()
@@ -178,7 +174,11 @@ export function rememberChatNotes(chat: string, state: TranscriptState): void {
   const store = load()
   const kept = store.notes.get(chat) ?? []
   const known = new Set(kept.map(note => note.key))
-  const fresh = drawn.filter(note => !known.has(note.key) && !kept.some(before => sameNote(before, note)))
+  const fresh = drawn.filter(note => {
+    if (known.has(note.key)) return false
+    const job = backgroundNoteId(note.text)
+    return !job || !kept.some(before => backgroundNoteId(before.text) === job)
+  })
   if (!fresh.length) return
   store.notes.set(chat, [...kept, ...fresh])
   save(store, chat)
@@ -189,8 +189,9 @@ export function addChatNote(chat: string, note: Omit<ChatNote, 'key' | 'after' |
   if (isResetReceipt(note)) return
   const store = load()
   const kept = store.notes.get(chat) ?? []
-  // The same answer delivered again (a reconnect) is one note, not another card.
-  if (kept.some(before => sameNote(before, note))) return
+  // The same background job delivered again (a reconnect) is one note, not another card.
+  const job = backgroundNoteId(note.text)
+  if (job && kept.some(before => backgroundNoteId(before.text) === job)) return
   store.notes.set(chat, [...kept, { key: newNoteKey(), ...note, at: Date.now() }])
   save(store, chat)
 }
@@ -218,16 +219,21 @@ export function chatNotes(chat: string): readonly ChatNote[] {
   const store = load()
   const kept = store.notes.get(chat)
   if (!kept) return []
-  const signature = (note: ChatNote) => `${note.format}\u0000${note.command ?? ''}\u0000${note.text}`
-  const anchored = new Set(kept.filter(note => note.after !== undefined || note.at !== undefined).map(signature))
-  const seen = new Set<string>()
+  const anchoredJobs = new Set(
+    kept
+      .filter(note => note.after !== undefined || note.at !== undefined)
+      .map(note => backgroundNoteId(note.text))
+      .filter((job): job is string => !!job)
+  )
+  const seenJobs = new Set<string>()
   const cleaned = kept.filter(note => {
     if (note.after !== undefined || note.at !== undefined) return true
-    // A steering receipt has no row that could place it, and an old duplicate of a background answer reads twice.
+    // A steering receipt has no row that could place it, and a background answer delivered twice reads twice.
     if (isSteerReceipt(note)) return false
-    const key = signature(note)
-    if (anchored.has(key) || seen.has(key)) return false
-    seen.add(key)
+    const job = backgroundNoteId(note.text)
+    if (!job) return true
+    if (anchoredJobs.has(job) || seenJobs.has(job)) return false
+    seenJobs.add(job)
     return true
   })
   if (cleaned.length === kept.length) return kept

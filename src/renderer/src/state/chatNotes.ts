@@ -10,7 +10,7 @@
  * (desktop#934). Kept per dashboard, profile and chat (transcriptCache's
  * keyOf), across launches.
  */
-import { backgroundNoteId, type OutputItem, type TranscriptItem, type TranscriptState } from './transcript'
+import { backgroundNoteId, turnBoundaryAfter, type OutputItem, type TranscriptItem, type TranscriptState } from './transcript'
 import { isResetCommand } from './slash'
 import catalog from '../../../shared/strings.json'
 
@@ -252,7 +252,13 @@ function notesIn(state: TranscriptState): ChatNote[] {
   for (const item of state.items) {
     if (item.kind === 'output') {
       if (isResetReceipt(item) || item.pending) continue
-      const place = pastStored ? {} : { after, ...(afterSays ? { afterSays } : {}) }
+      // A note drawn from the store keeps the row it followed, even while a page that holds it is still on its way.
+      const place =
+        item.after !== undefined
+          ? { after: item.after, ...(item.afterSays ? { afterSays: item.afterSays } : {}) }
+          : pastStored
+            ? {}
+            : { after, ...(afterSays ? { afterSays } : {}) }
       found.push({
         key: item.key,
         ...place,
@@ -422,7 +428,9 @@ export function newNoteKey(): string {
  * `state` with the kept notes it doesn't draw put back: each after the row
  * it followed, or by what that row said when a compaction re-stored it,
  * then by its stored row's id (a note whose row is older than the page
- * drawn goes above it), never above a note that came before it.
+ * drawn goes above it). A note that can be placed never goes above one
+ * placed before it; one with no place at all waits at the end without
+ * pulling a later, placed note there too.
  */
 export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[], includePending = false): TranscriptState {
   // A waiting line kept in the transcript of a chat left open is settled by the answer kept for it:
@@ -440,7 +448,10 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
     const items = state.items.filter(
       item => !(item.kind === 'output' && item.pending && (settled.has(item.key) || (item.job !== undefined && settled.has(item.job))))
     )
-    if (items.length !== state.items.length) base = { ...state, items }
+    if (items.length !== state.items.length) {
+      const turnFrom = turnBoundaryAfter(state, items)
+      base = { ...state, items, ...(turnFrom !== undefined ? { turnFrom } : {}) }
+    }
   }
   if (!kept.length) return base
   const drawn = new Set(base.items.map(item => item.key))
@@ -484,41 +495,93 @@ export function withChatNotes(state: TranscriptState, kept: readonly ChatNote[],
     const byTime = afterKey === undefined && note.at !== undefined ? placeByTime(note.at) : undefined
     const placed = found ?? bySays ?? byId ?? byTime
     const anchor = afterKey === null || placed === -1 ? top : afterKey === undefined ? (byTime ?? end) : (placed ?? end)
-    floor = Math.max(floor, anchor)
+    // A note with no place it can find goes at the end as a last resort, but doesn't drag a later,
+    // well-anchored note there with it: only a placed note moves the floor.
+    const seated = afterKey === null || placed !== undefined
+    const seat = seated ? Math.max(floor, anchor) : end
+    if (seated) floor = seat
     const item: OutputItem = {
       kind: 'output',
       key: note.key,
       ...(note.command ? { command: note.command } : {}),
       ...(note.job ? { job: note.job } : {}),
       ...(note.at !== undefined ? { at: note.at } : {}),
+      ...(note.after !== undefined ? { after: note.after } : {}),
+      ...(note.afterSays ? { afterSays: note.afterSays } : {}),
       text: note.text,
       format: note.format,
       ...(note.pending ? { pending: true as const } : {})
     }
-    after.set(floor, [...(after.get(floor) ?? []), item])
+    after.set(seat, [...(after.get(seat) ?? []), item])
   }
   const items: TranscriptItem[] = [...(after.get(-1) ?? [])]
   base.items.forEach((item, index) => items.push(item, ...(after.get(index) ?? [])))
-  return { ...base, items }
+  const turnFrom = turnBoundaryAfter(base, items)
+  return { ...base, items, ...(turnFrom !== undefined ? { turnFrom } : {}) }
 }
 
-/** The index of the last drawn `row-` older than `anchor`; -1 when every drawn row is newer. */
+/**
+ * Puts the notes already drawn back beside the rows they followed: `prependOlder`
+ * draws the page above them, and a note whose row is on that page belongs after
+ * that row, not after every row the page brought. Every note keeps its key.
+ */
+export function reanchorChatNotes(state: TranscriptState): TranscriptState {
+  const notes: ChatNote[] = []
+  const keys = new Set<string>()
+  for (const item of state.items) {
+    if (item.kind !== 'output' || item.after === undefined) continue
+    // A live or command row has no id order to place it by; leaving it where it is beats moving it to the end.
+    if (typeof item.after === 'string' && rowPosition(item.after) === null) continue
+    notes.push({
+      key: item.key,
+      after: item.after,
+      ...(item.afterSays ? { afterSays: item.afterSays } : {}),
+      ...(item.at !== undefined ? { at: item.at } : {}),
+      ...(item.command ? { command: item.command } : {}),
+      ...(item.job ? { job: item.job } : {}),
+      text: item.text,
+      format: item.format,
+      ...(item.pending ? { pending: true as const } : {})
+    })
+    keys.add(item.key)
+  }
+  if (!notes.length) return state
+  const items = state.items.filter(item => !(item.kind === 'output' && keys.has(item.key)))
+  const turnFrom = turnBoundaryAfter(state, items)
+  const base: TranscriptState = { ...state, items, ...(turnFrom !== undefined ? { turnFrom } : {}) }
+  return withChatNotes(base, notes, true)
+}
+
+/**
+ * The index of the last drawn row older than `anchor`; -1 when every drawn
+ * row is newer, null when no row id can be compared (its place is unknown).
+ */
 function afterRowId(state: TranscriptState, anchor: string): number | null {
-  const id = rowNumber(anchor)
-  if (id === null) return null
-  let found = -1
+  const want = rowPosition(anchor)
+  if (want === null) return null
+  let found: number | null = null
+  let compared = false
   state.items.forEach((item, index) => {
     if (!isRow(item)) return
-    const drawn = rowNumber(item.key)
-    if (drawn !== null && drawn < id) found = index
+    const drawn = rowPosition(item.key)
+    if (drawn === null) return
+    compared = true
+    // A row's reasoning line comes before its reply: both share the stored id.
+    if (drawn.id < want.id || (drawn.id === want.id && drawn.reasoning && !want.reasoning)) found = index
   })
-  return found
+  return compared ? (found ?? -1) : null
 }
 
-/** Hermes' stored row ids only grow, so their number says where a note belongs after a compaction. */
-function rowNumber(key: string): number | null {
-  const match = /^row-(\d+)$/.exec(key)
-  return match ? Number(match[1]) : null
+interface RowPosition {
+  id: number
+  /** A reply's reasoning line (`row-N-r`) comes before the reply itself. */
+  reasoning: boolean
+}
+
+/** Hermes' stored row ids only grow, so their number says where a note belongs after a compaction; `-r` is the row's reasoning line. */
+function rowPosition(key: string): RowPosition | null {
+  const match = /^row-(\d+)(-r)?$/.exec(key)
+  return match ? { id: Number(match[1]), reasoning: match[2] !== undefined } : null
 }
 
 /** Forgets every kept note (tests). */

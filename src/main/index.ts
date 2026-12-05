@@ -211,6 +211,8 @@ const hotkeys: Record<HotkeyName, GlobalHotkey> = {
 }
 const HOTKEY_NAMES = Object.keys(hotkeys) as HotkeyName[]
 const showHotkeys = () => tray.setHotkeys(hotkeys.quickAsk.held, hotkeys.liveCall.held)
+/** The window Settings is listening in for new keys: the shortcuts stay aside while it picks. */
+let recordingIn: Electron.WebContents | null = null
 
 /** The Mac's Hide from the Dock (desktop#586): the Dock icon only while a window of Conduit's own is open. */
 const dockPresence = isMac && app.dock
@@ -1096,7 +1098,6 @@ function registerIpc(): void {
     return { ...hotkeyState(keys), changed, ...(takenBy ? { takenBy } : {}) }
   })
   // Settings is listening for new keys: the Mac's menu bar would take ⌘N and the rest first, and the keys held now would open Quick Ask or a call.
-  let recordingIn: Electron.WebContents | null = null
   const endRecording = () => {
     if (!recordingIn) return
     if (!recordingIn.isDestroyed()) {
@@ -1747,7 +1748,20 @@ if (!app.requestSingleInstanceLock()) {
     chooseTheme(themeChoice(), false)
     watchNewWindows()
     // Every window's text gets the right-click menu: the main window, chat windows, Quick Ask, Bot's Screen.
-    app.on('web-contents-created', (_event, contents) => watchEditMenu(contents))
+    app.on('web-contents-created', (_event, contents) => {
+      watchEditMenu(contents)
+      // Wayland's compositors don't pass global grabs to apps: the window with the keyboard answers the same keys,
+      // through the same debounce as a global registration that does work (hotkey.ts).
+      contents.on('before-input-event', (event, input) => {
+        if (recordingIn) return
+        for (const name of HOTKEY_NAMES) {
+          if (hotkeys[name].handleLocal(input)) {
+            event.preventDefault()
+            break
+          }
+        }
+      })
+    })
     registerIpc()
     watchDeviceReports(() => send(IPC.deviceReportsChanged, null))
     createWindow()

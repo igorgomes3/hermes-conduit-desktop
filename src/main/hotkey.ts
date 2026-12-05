@@ -6,20 +6,107 @@
  */
 import { globalShortcut } from 'electron'
 
+/** A key press as Electron's before-input-event reports it: the fallback while a window has focus. */
+export interface KeyPress {
+  type: string
+  key: string
+  code: string
+  control: boolean
+  alt: boolean
+  shift: boolean
+  meta: boolean
+  isAutoRepeat: boolean
+  isComposing?: boolean
+}
+
+/** The keys of Settings' accelerators that aren't a letter, a digit or a function key, as KeyboardEvent.code spells them. */
+const KEY_CODES: Record<string, string> = {
+  Space: 'Space',
+  Tab: 'Tab',
+  Return: 'Enter',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  Insert: 'Insert',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  Up: 'ArrowUp',
+  Down: 'ArrowDown',
+  Left: 'ArrowLeft',
+  Right: 'ArrowRight',
+  '-': 'Minus',
+  '=': 'Equal',
+  '[': 'BracketLeft',
+  ']': 'BracketRight',
+  '\\': 'Backslash',
+  ';': 'Semicolon',
+  "'": 'Quote',
+  ',': 'Comma',
+  '.': 'Period',
+  '/': 'Slash',
+  '`': 'Backquote'
+}
+
+/**
+ * Whether a focused window's key press is the shortcut's keys. Wayland's
+ * compositors don't deliver global grabs here (COSMIC's portal has no
+ * GlobalShortcuts), so the window that has the keyboard answers the same
+ * keys itself; a global registration that does work fires through the same
+ * debounce, so one press never runs the action twice.
+ */
+export function inputMatchesAccelerator(input: KeyPress, accelerator: string): boolean {
+  if (input.type !== 'keyDown' || input.isAutoRepeat || input.isComposing) return false
+  const parts = accelerator.split('+')
+  const key = parts.pop()
+  if (!key) return false
+  const expected = { control: false, alt: false, shift: false, meta: false }
+  for (const part of parts) {
+    if (part === 'Ctrl') expected.control = true
+    else if (part === 'Alt') expected.alt = true
+    else if (part === 'Shift') expected.shift = true
+    else if (part === 'Cmd' || part === 'Super') expected.meta = true
+    else return false
+  }
+  if (input.control !== expected.control || input.alt !== expected.alt || input.shift !== expected.shift || input.meta !== expected.meta) return false
+  if (/^[A-Z]$/i.test(key)) return input.code === `Key${key.toUpperCase()}` || input.key.toLowerCase() === key.toLowerCase()
+  if (/^\d$/.test(key)) return input.code === `Digit${key}` || input.key === key
+  if (/^F\d{1,2}$/.test(key)) return input.code === key || input.key === key
+  const code = KEY_CODES[key]
+  return code ? input.code === code : input.key === key
+}
+
 export class GlobalHotkey {
   /** The keys picked, null when the shortcut is off. */
   accelerator: string | null = null
   /** Whether the system let Conduit have them: another app may hold them. */
   registered = false
+  /** The last press that ran the action, so the global and focused-window paths never run it twice for one press. */
+  private firedAt = 0
 
   constructor(private readonly action: () => void) {}
+
+  /** The action, once for a press even when both the system and the window report it. */
+  private fire(): void {
+    const now = Date.now()
+    if (now - this.firedAt < 250) return
+    this.firedAt = now
+    this.action()
+  }
+
+  /** The window that has the keyboard pressed the shortcut's keys: Wayland's compositors don't pass on the global grab. */
+  handleLocal(input: KeyPress): boolean {
+    if (!this.accelerator || !inputMatchesAccelerator(input, this.accelerator)) return false
+    this.fire()
+    return true
+  }
 
   register(accelerator: string | null): boolean {
     this.unregister()
     this.accelerator = accelerator
     if (!accelerator) return true
     try {
-      this.registered = globalShortcut.register(accelerator, () => this.action())
+      this.registered = globalShortcut.register(accelerator, () => this.fire())
     } catch {
       this.registered = false
     }

@@ -18,7 +18,17 @@ import { gateway, GatewayError } from '../gateway'
 import { approvalsOff, noteApprovalModeSaved, onApprovalModeSaved, readApprovalMode, readAuthorityApprovalMode, type ApprovalMode } from './approvalMode'
 import { updateConfig, withValue } from './profileConfig'
 import { forgetTranscripts, keepTranscript, keptOlderAt, keptTranscript, keyOf } from './transcriptCache'
-import { addChatNote, chatNotes, forgetChatNote, rememberChatNotes, withChatNotes, withoutResetReceipts } from './chatNotes'
+import { addChatNote, chatNotes, forgetChatNote, noteSeat, rememberChatNotes, withChatNotes, withoutResetReceipts } from './chatNotes'
+import {
+  backgroundJob,
+  backgroundJobSettled,
+  nextBackgroundAt,
+  reserveBackgroundJob,
+  stashEarlyBackgroundCompletion,
+  takeBackgroundJob,
+  takeEarlyBackgroundCompletion,
+  withPendingBackgroundJobs
+} from './backgroundJobs'
 import { TranscriptStore } from './transcriptStore'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { contextBaselinePath, contextFromUsage, parseBreakdown, type ContextWindow } from './context'
@@ -117,7 +127,7 @@ type Action =
   | { type: 'reactions'; key: string; reactions: Reaction[]; rowId?: number }
   /** The stored page before the chat's rows, drawn above them. */
   | { type: 'older'; items: TranscriptItem[] }
-  | { type: 'output'; command?: string; text: string; format: 'plain' | 'markdown'; job?: string; pending?: true }
+  | { type: 'output'; command?: string; text: string; format: 'plain' | 'markdown'; job?: string; pending?: true; key?: string; at?: number }
   | { type: 'notice'; text: string; tone?: 'error' | 'info' }
   /** Another app's message, read from the stored rows, where the turn it began starts (chatCatchUp.ts). */
   | { type: 'fromElsewhere'; item: UserItem; tip: number | null }
@@ -521,6 +531,40 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     },
     [flushDeltas, dispatchNow]
   )
+  /**
+   * A background answer settles the card its send reserved: on screen it takes the waiting line's
+   * place, elsewhere it's kept with the reserved key, anchor and time. Its job id, never its order
+   * or text, is what ties it to the send.
+   */
+  const settleBackground = useCallback(
+    (chatKey: string, job: string, text: string) => {
+      const reserved = takeBackgroundJob(chatKey, job)
+      if (chatKey === notesKey.current) {
+        dispatch({
+          type: 'output',
+          text,
+          format: 'markdown',
+          job,
+          ...(reserved ? { key: reserved.key, at: reserved.at } : {})
+        })
+        return
+      }
+      addChatNote(chatKey, {
+        text,
+        format: 'markdown',
+        job,
+        ...(reserved
+          ? {
+              key: reserved.key,
+              at: reserved.at,
+              ...(reserved.after !== undefined ? { after: reserved.after } : {}),
+              ...(reserved.afterSays ? { afterSays: reserved.afterSays } : {})
+            }
+          : {})
+      })
+    },
+    [dispatch]
+  )
   useEffect(() => () => cancelFrame(), [])
   const [chat, setChat] = useState<OpenChat>({ storedId, liveId: null, requestedId: storedId })
   // Wherever a resume or a new chat lands the live session (an open, a re-read, a reaped runtime's resume, a first
@@ -584,6 +628,8 @@ export function useChat(storedId: string | null, profile: string | undefined, se
   const shownChat = useRef(0)
   /** The chats (transcriptCache keys) whose live sessions ran a /btw or /background here, so an answer that comes after leaving is kept. */
   const sideAgents = useRef(new Map<string, string>())
+  /** Background calls still waiting for their `prompt.background` answer, by live session: an event that beats it is held by job id. */
+  const backgroundStarts = useRef(new Map<string, number>())
   /** The new chat last opened (profile, host, connection), so a folder change alone keeps its picks. */
   const openedDraft = useRef<string | null>(null)
   /** A New Chat's picks while another shows (its tab, desktop#656's review): back in it, they're there again. */
@@ -699,7 +745,8 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       ? undefined
       : (rows: HistoryRow[]) => {
           if (ticket !== request.current) return
-          pageCopy = withChatNotes(rowsStandIn(rows), chatNotes(keyOf(storedId, profile, host)))
+          const key = keyOf(storedId, profile, host)
+          pageCopy = withPendingBackgroundJobs(withChatNotes(rowsStandIn(rows), chatNotes(key)), key)
           dispatch({ type: 'reset', state: pageCopy })
         }
     openingChat.current = resumeChat(params, storedId, profile, showPage)
@@ -735,7 +782,9 @@ export function useChat(storedId: string | null, profile: string | undefined, se
         olderNow.current = olderAt
         setOlder(olderAt)
         // The chat's own notes, which Hermes' rows never hold (issue 3394).
-        for (const id of new Set([storedId, result.stored_session_id ?? storedId])) state = withChatNotes(state, chatNotes(keyOf(id, profile, host)), olderAt?.more === true)
+        const noteKeys = [...new Set([storedId, result.stored_session_id ?? storedId])].map(id => keyOf(id, profile, host))
+        for (const key of noteKeys) state = withChatNotes(state, chatNotes(key), olderAt?.more === true)
+        state = withPendingBackgroundJobs(state, noteKeys)
         state = withInflight(state, result)
         state = withPendingConnection(state, result)
         dispatch({ type: 'reset', state })
@@ -801,6 +850,16 @@ export function useChat(storedId: string | null, profile: string | undefined, se
           const answer = owner ? sideAgentAnswer(event) : null
           // The entry stays: another command on that session may still answer.
           if (!owner || !answer) return
+          if (answer.job && backgroundJob(owner, answer.job)) {
+            settleBackground(owner, answer.job, answer.text)
+            return
+          }
+          if (answer.job && event.type === 'background.complete' && !backgroundJobSettled(owner, answer.job) && (backgroundStarts.current.get(event.session_id) ?? 0) > 0) {
+            // The gateway started the worker before answering the call: hold the answer by id and let the
+            // command reserve the card and settle it before any waiting line is drawn.
+            stashEarlyBackgroundCompletion(owner, answer.job, answer.text)
+            return
+          }
           const note = { text: answer.text, format: 'markdown' as const, ...(answer.job ? { job: answer.job } : {}) }
           if (owner === notesKey.current) dispatch({ type: 'output', ...note })
           else addChatNote(owner, note)
@@ -856,7 +915,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
         }
         dispatch({ type: 'event', event })
       }),
-    [dispatch, flushDeltas]
+    [dispatch, flushDeltas, settleBackground]
   )
 
   // A new chat's context ring shows its baseline before the first message, read again when its model is
@@ -1047,7 +1106,9 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       setOlder(olderAt)
       // The notes drawn now, and any kept for the chat, stay: Hermes' rows never hold them (issue 3394).
       rememberChatNotes(keyOf(stored, profile, host), transcriptRef.current)
-      for (const id of new Set([stored, result.stored_session_id ?? stored])) state = withChatNotes(state, chatNotes(keyOf(id, profile, host)), olderAt?.more === true)
+      const noteKeys = [...new Set([stored, result.stored_session_id ?? stored])].map(id => keyOf(id, profile, host))
+      for (const key of noteKeys) state = withChatNotes(state, chatNotes(key), olderAt?.more === true)
+      state = withPendingBackgroundJobs(state, noteKeys)
       state = withInflight(state, result)
       state = withPendingConnection(state, result)
       dispatch({ type: 'reset', state })
@@ -1496,7 +1557,12 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       /** The chat the command runs in, and whether it's still the one shown when a note comes. */
       let owner = chatRef.current.storedId
       const shownAtStart = shownChat.current
-      const note = (command: string, text: string, format: 'plain' | 'markdown', extra: { job?: string; pending?: true } = {}) => {
+      const note = (
+        command: string,
+        text: string,
+        format: 'plain' | 'markdown',
+        extra: { job?: string; pending?: true; key?: string; at?: number } = {}
+      ) => {
         const ownKey = owner ? keyOf(owner, profile, host) : null
         // Drawn while its chat is on screen, also after leaving it and coming back (dispatching keeps it for the chat too).
         if (shownChat.current === shownAtStart || (ownKey && notesKey.current === ownKey)) dispatch({ type: 'output', command, text, format, ...extra })
@@ -1504,7 +1570,11 @@ export function useChat(storedId: string | null, profile: string | undefined, se
         else if (ownKey) addChatNote(ownKey, { command, text, format, ...extra })
       }
       const showCompactNote = () => compactNote && note(asTyped, compactNote, 'plain')
-      const output = (body: string, format: 'plain' | 'markdown' = 'plain', extra: { job?: string; pending?: true } = {}) => note(typed, body, format, extra)
+      const output = (
+        body: string,
+        format: 'plain' | 'markdown' = 'plain',
+        extra: { job?: string; pending?: true; key?: string; at?: number } = {}
+      ) => note(typed, body, format, extra)
       const failed = (e: unknown) => dispatch({ type: 'notice', text: t('Command failed: {reason}', { reason: message(e) }), tone: 'error' })
       switch (name) {
         case 'new':
@@ -1566,22 +1636,55 @@ export function useChat(storedId: string | null, profile: string | undefined, se
 
       // Side agents answer on the chat as an event; through slash.exec the answer would be lost.
       if ((name === 'btw' || name === 'background' || name === 'bg') && arg) {
+        // The send's place and order are taken now, before the call: the gateway can finish the worker
+        // and send `background.complete` before it returns the job id.
+        const sentAt = nextBackgroundAt()
+        const seat = noteSeat(transcriptRef.current)
+        const ownerKey = owner ? keyOf(owner, profile, host) : null
+        const previousOwner = sideAgents.current.get(sid)
+        if (ownerKey) sideAgents.current.set(sid, ownerKey)
+        // Only a chat with a stored id can keep an answer that arrives after it leaves the screen.
+        if (name !== 'btw' && ownerKey) backgroundStarts.current.set(sid, (backgroundStarts.current.get(sid) ?? 0) + 1)
         try {
           const started = await gateway.rpc<{ task_id?: unknown }>(name === 'btw' ? 'prompt.btw' : 'prompt.background', scoped({ session_id: sid, text: arg }))
-          const job = typeof started?.task_id === 'string' && started.task_id ? started.task_id : undefined
-          if (owner) sideAgents.current.set(sid, keyOf(owner, profile, host))
-          output(
-            name === 'btw'
-              ? t('Answering from a snapshot of this chat. The answer will appear here.')
-              : t('Started in the background. The answer will appear here.'),
-            'markdown',
-            { ...(job ? { job } : {}), pending: true }
-          )
+          const job = typeof started?.task_id === 'string' && started.task_id.trim() ? started.task_id : undefined
+          const pending = name === 'btw'
+            ? t('Answering from a snapshot of this chat. The answer will appear here.')
+            : t('Started in the background. The answer will appear here.')
+          // A background answer is one card per job, in the order it was sent: reserve its key, anchor
+          // and time, and settle an answer that beat this call instead of drawing a waiting line over it.
+          if (name !== 'btw' && ownerKey && job) {
+            const reserved = reserveBackgroundJob({
+              job,
+              chat: ownerKey,
+              at: sentAt,
+              ...seat,
+              command: typed,
+              text: pending,
+              format: 'markdown'
+            })
+            const early = takeEarlyBackgroundCompletion(ownerKey, job)
+            if (early) {
+              settleBackground(ownerKey, job, early.text)
+              return done
+            }
+            output(pending, 'markdown', { job, pending: true, key: reserved.key, at: reserved.at })
+            return done
+          }
+          output(pending, 'markdown', { ...(job ? { job } : {}), pending: true })
           return done
         } catch (e) {
+          if (previousOwner) sideAgents.current.set(sid, previousOwner)
+          else if (sideAgents.current.get(sid) === ownerKey) sideAgents.current.delete(sid)
           if (!isMissingMethod(e)) {
             failed(e)
             return done
+          }
+        } finally {
+          if (name !== 'btw' && ownerKey) {
+            const left = (backgroundStarts.current.get(sid) ?? 1) - 1
+            if (left > 0) backgroundStarts.current.set(sid, left)
+            else backgroundStarts.current.delete(sid)
           }
         }
       }

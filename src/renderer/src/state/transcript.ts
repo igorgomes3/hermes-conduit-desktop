@@ -943,7 +943,7 @@ export function backgroundNoteId(text: string): string | null {
 
 export function addOutput(
   state: TranscriptState,
-  output: { command?: string; text: string; format: OutputItem['format']; job?: string; pending?: true }
+  output: { command?: string; text: string; format: OutputItem['format']; job?: string; pending?: true; key?: string; at?: number }
 ): TranscriptState {
   // A side agent's one note per job: its pending line is settled by the answer in place, and a
   // completion the gateway sends again after a reconnect is the same job, not another card.
@@ -960,18 +960,20 @@ export function addOutput(
       return { ...state, items }
     }
   }
-  // A gateway that didn't name the job (or an older event): one waiting line can only be this answer.
-  if (!output.pending) {
-    const waiting = state.items.flatMap((item, index) => (item.kind === 'output' && item.pending ? [index] : []))
-    if (waiting.length === 1) {
-      const { pending: _pending, command: _command, ...rest } = state.items[waiting[0]!] as OutputItem
-      const items = [...state.items]
-      items[waiting[0]!] = { ...rest, text: output.text, format: output.format, ...(output.command ? { command: output.command } : {}) }
-      return { ...state, items }
-    }
+  // No job means no answer can be tied to a waiting line: never settle one by order or by being the only one.
+  // An older gateway's answer without an id is its own note, and the waiting line stays a line only until a re-read.
+  const key = output.key ?? newNoteKey()
+  const item: OutputItem = {
+    kind: 'output',
+    key,
+    ...(output.command ? { command: output.command } : {}),
+    text: output.text,
+    format: output.format,
+    at: output.at ?? Date.now(),
+    ...(job ? { job } : {}),
+    ...(output.pending ? { pending: true as const } : {})
   }
-  // A key no other launch gives, as the chat keeps its notes across them (chatNotes.ts).
-  return { ...state, items: [...seal(state.items), { kind: 'output', key: newNoteKey(), ...output, at: Date.now() }] }
+  return { ...state, items: [...seal(state.items), item] }
 }
 
 export function addNotice(state: TranscriptState, text: string, tone: NoticeItem['tone'] = 'info'): TranscriptState {

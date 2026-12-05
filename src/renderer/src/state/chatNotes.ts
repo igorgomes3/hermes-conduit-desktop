@@ -4,9 +4,11 @@
  * open draws them again (hermes-conduit issue 3394; the phone's
  * mergeLocalNotes). Each note remembers the stored row it followed and goes
  * back after it, or by what that row said when a compaction re-stored it
- * under new ids, or by row id when every row is drawn; it goes at the end
- * when the row isn't drawn and older pages may still hold it (or it came
- * while the chat wasn't on screen). The notes keep their order either way
+ * under new ids, or by row id when every row is drawn. A row older than the
+ * page drawn keeps its note just above the page, and reading that page moves
+ * the note back beside the row; a note with no row goes after the rows older
+ * than its time, or at the end (a side agent's answer may also come while
+ * the chat wasn't on screen). The notes keep their send order either way
  * (desktop#934). Kept per dashboard, profile and chat (transcriptCache's
  * keyOf), across launches.
  */
@@ -529,12 +531,14 @@ export function reanchorChatNotes(state: TranscriptState): TranscriptState {
   const notes: ChatNote[] = []
   const keys = new Set<string>()
   for (const item of state.items) {
-    if (item.kind !== 'output' || item.after === undefined) continue
+    if (item.kind !== 'output' || isResetReceipt(item)) continue
     // A live or command row has no id order to place it by; leaving it where it is beats moving it to the end.
     if (typeof item.after === 'string' && rowPosition(item.after) === null) continue
+    // A time-placed note keeps its seat among the notes it shares that seat with, in send order.
+    if (item.after === undefined && item.at === undefined) continue
     notes.push({
       key: item.key,
-      after: item.after,
+      ...(item.after !== undefined ? { after: item.after } : {}),
       ...(item.afterSays ? { afterSays: item.afterSays } : {}),
       ...(item.at !== undefined ? { at: item.at } : {}),
       ...(item.command ? { command: item.command } : {}),
@@ -549,7 +553,7 @@ export function reanchorChatNotes(state: TranscriptState): TranscriptState {
   const items = state.items.filter(item => !(item.kind === 'output' && keys.has(item.key)))
   const turnFrom = turnBoundaryAfter(state, items)
   const base: TranscriptState = { ...state, items, ...(turnFrom !== undefined ? { turnFrom } : {}) }
-  return withChatNotes(base, notes, true)
+  return withChatNotes(base, inSendOrder(notes), true)
 }
 
 /**

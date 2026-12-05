@@ -1003,19 +1003,22 @@ export function prependOlder(state: TranscriptState, items: TranscriptItem[]): T
 }
 
 /**
- * The running turn's `turnFrom` once `items` replaces `from.items`: the item
- * the boundary named keeps it, so rows or notes inserted above it move the
- * boundary and one at the end stays at the end. Removing the item the
- * boundary named falls back to its old place, never past the end.
+ * The running turn's `turnFrom` once `items` replaces `from.items`: the
+ * first item at or after the old boundary that survives names it, so rows
+ * or notes inserted above it move the boundary and one at the end stays at
+ * the end. If that item was removed too, the next survivor keeps the turn
+ * from starting above its own first reply.
  */
 export function turnBoundaryAfter(from: TranscriptState, items: TranscriptItem[]): number | undefined {
   const at = from.turnFrom
   if (at === undefined) return undefined
   if (at >= from.items.length) return items.length
-  const key = from.items[at]?.key
-  if (key === undefined) return Math.min(at, items.length)
-  const moved = items.findIndex(item => item.key === key)
-  return moved === -1 ? Math.min(at, items.length) : moved
+  const now = new Map(items.map((item, index) => [item.key, index]))
+  for (let i = at; i < from.items.length; i++) {
+    const moved = now.get(from.items[i]!.key)
+    if (moved !== undefined) return moved
+  }
+  return items.length
 }
 
 /**

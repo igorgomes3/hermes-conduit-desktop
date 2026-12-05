@@ -16,6 +16,7 @@ import {
   reactionTarget,
   reactionsFrom,
   setReactions,
+  turnBoundaryAfter,
   workstreamBrief,
   coordinatorFollowUp,
   type TranscriptState
@@ -545,6 +546,20 @@ describe('a turn boundary while rows move', () => {
     state = play([{ type: 'message.start' }, { type: 'message.delta', payload: { text: 'Half an answer.' } }, { type: 'session.interrupted' }], state)
     expect(reactionTarget(state, state.items.at(-1)!.key)).toEqual({ newest_role: 'assistant' })
     expect(reactionTarget(state, state.items[0]!.key)).toBeNull()
+  })
+
+  it('points at the first turn item left when the boundary item and an earlier note are removed together', () => {
+    const reply = { kind: 'assistant', key: 'a-1', text: 'reply', streaming: false } as TranscriptState['items'][number]
+    const from = {
+      items: [
+        { kind: 'output', key: 'note-a', text: 'a', format: 'plain' },
+        { kind: 'output', key: 'note-b', text: 'b', format: 'plain' },
+        reply
+      ],
+      running: true,
+      turnFrom: 1
+    } as TranscriptState
+    expect(turnBoundaryAfter(from, [reply])).toBe(0)
   })
 
   it('names the half answer a stopped turn drew before a steer', () => {

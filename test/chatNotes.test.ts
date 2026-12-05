@@ -697,6 +697,33 @@ describe('withChatNotes', () => {
     expect(next.items.map(item => item.key)).toEqual(['row-1', 'row-2', 'row-4', 'note-page', 'row-6', 'row-10', 'row-12'])
   })
 
+  it('keeps a time-placed note in its place when a page arrives for another note', () => {
+    const said = (id: number, time: number) =>
+      ({ kind: 'assistant', key: `row-${id}`, text: `row-${id}`, streaming: false, at: time }) as TranscriptItem
+    const opened = withChatNotes(
+      { items: [said(10, 100), said(11, 200)], running: false } as TranscriptState,
+      [
+        { key: 'note-time', at: 110, text: 'A', format: 'plain' },
+        { key: 'note-id', at: 120, after: 'row-10', text: 'B', format: 'plain' }
+      ]
+    )
+    expect(opened.items.map(item => item.key)).toEqual(['row-10', 'note-time', 'note-id', 'row-11'])
+    const next = reanchorChatNotes(prependOlder(opened, [said(9, 90)]))
+    expect(next.items.map(item => item.key)).toEqual(['row-9', 'row-10', 'note-time', 'note-id', 'row-11'])
+  })
+
+  it('moves notes sharing a seat into send order when their anchor row arrives', () => {
+    const said = (id: number, time: number) =>
+      ({ kind: 'assistant', key: `row-${id}`, text: `row-${id}`, streaming: false, at: time }) as TranscriptItem
+    const opened = withChatNotes({ items: [said(11, 110), said(21, 210)], running: false } as TranscriptState, [
+      { key: 'note-time', at: 105, text: 'A', format: 'plain' },
+      { key: 'note-id', at: 120, after: 'row-10', text: 'B', format: 'plain' }
+    ])
+    const next = reanchorChatNotes(prependOlder(opened, [said(9, 90), said(10, 100)]))
+    // A's time falls in the older page and B's row is there too: both go after row-10, in send order.
+    expect(next.items.map(item => item.key)).toEqual(['row-9', 'row-10', 'note-time', 'note-id', 'row-11', 'row-21'])
+  })
+
   it('reads a reasoning row id as its stored row', () => {
     const thinking = { kind: 'thinking', key: 'row-5-r', text: 'thinking', streaming: false } as TranscriptItem
     expect(withChatNotes(state(thinking, row('row-6')), [note('note-after-row-5', 'row-5')]).items.map(item => item.key)).toEqual([

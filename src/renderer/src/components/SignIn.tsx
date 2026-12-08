@@ -10,6 +10,8 @@ import { moveHost } from '../state/composerHistory'
 import { copyHostData, finishHostMove, undoHostCopy } from '../state/hostData'
 import { switchEndingCall } from '../state/callSwitch'
 import { hostName } from '../state/hostNames'
+import { savedHostUrls } from '../state/savedHosts'
+import { hostOnOtherScheme } from '@shared/hostAddress'
 import { useMouseBack } from '../state/mouseBack'
 import { Icon } from './icons'
 
@@ -156,10 +158,24 @@ export function SignIn({
       onDone?.()
       return
     }
+    // A saved host whose address this is on the other scheme signs in again in its place:
+    // what this computer keeps for it goes to the new address first, as for Edit Connection.
+    const moving = hostOnOtherScheme(savedHostUrls(), target)
+    const copied = moving ? copyHostData(moving, target) : []
     const result = await window.conduit.signIn({ url: target, method: chosen, username, password, token, headers })
-    if (currentAttempt !== attempt.current) return
+    if (currentAttempt !== attempt.current) {
+      undoHostCopy(copied)
+      return
+    }
     setBusy(false)
-    if (!result.ok) setError(result.error)
+    if (!result.ok || !moving || result.movedFrom !== moving) {
+      undoHostCopy(copied)
+      if (!result.ok) setError(result.error)
+      return
+    }
+    finishHostMove(moving, target)
+    composerDrafts.moveHost(moving, target)
+    moveHost(moving, target)
   }
 
   const switchToSaved = savedAs ? (

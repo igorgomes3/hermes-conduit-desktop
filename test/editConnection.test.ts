@@ -5,6 +5,7 @@ import { createHostList } from '../src/main/hosts'
 import type { WebSocketLike } from '../src/vendor/hermes-shared/json-rpc-gateway'
 import { copyHostData, finishHostMove, undoHostCopy } from '../src/renderer/src/state/hostData'
 import { DraftStore, draftStoreKey } from '../src/renderer/src/state/composerDrafts'
+import { differsOnlyByScheme, hostOnOtherScheme } from '../src/shared/hostAddress'
 
 class FakeSocket extends EventTarget {
   readyState = 0
@@ -64,6 +65,60 @@ function harness() {
   })
   return { connection, hostList, logins, sockets, sentHeaders }
 }
+
+describe('A host that changed scheme', () => {
+  it('signs in again in its place at the https address, never as a second host', async () => {
+    const h = harness()
+    await h.connection.signIn({ url: 'http://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })
+    h.hostList.setCombined!('http://foo.lan:9119', true)
+    h.hostList.rename!('http://foo.lan:9119', 'Foo')
+    await h.connection.signIn({ url: 'https://bar.example', method: 'password', username: 'eric', password: 'pw' })
+
+    const result = await h.connection.signIn({ url: 'https://foo.lan:9119/', method: 'password', username: 'eric', password: 'pw2' })
+
+    expect(result).toEqual({ ok: true, movedFrom: 'http://foo.lan:9119' })
+    expect(h.hostList.list!().map(host => host.url)).toEqual(['https://foo.lan:9119', 'https://bar.example'])
+    expect(h.hostList.list!()[0]).toMatchObject({ combined: true, name: 'Foo' })
+    expect(h.hostList.load()).toMatchObject({ url: 'https://foo.lan:9119', password: 'pw2' })
+    await opened(h.connection, 'https://foo.lan:9119')
+  })
+
+  it('leaves the saved host as it was when the sign-in fails', async () => {
+    const h = harness()
+    await h.connection.signIn({ url: 'http://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })
+    const result = await h.connection.signIn({ url: 'https://foo.lan:9119', method: 'password', username: 'eric', password: 'wrong' })
+    expect(result.ok).toBe(false)
+    expect(h.hostList.list!().map(host => host.url)).toEqual(['http://foo.lan:9119'])
+    expect(h.hostList.load()).toMatchObject({ url: 'http://foo.lan:9119', password: 'pw' })
+  })
+
+  it('refuses Edit Connection on another host to that address', async () => {
+    const h = harness()
+    await h.connection.signIn({ url: 'http://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })
+    await h.connection.signIn({ url: 'https://bar.example', method: 'password', username: 'eric', password: 'pw' })
+    const result = await h.connection.editHost('https://bar.example', { url: 'https://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })
+    expect(result).toMatchObject({ ok: false, savedAs: 'http://foo.lan:9119' })
+    expect(h.hostList.list!().map(host => host.url)).toEqual(['http://foo.lan:9119', 'https://bar.example'])
+    // The host itself moves there.
+    expect(await h.connection.editHost('http://foo.lan:9119', { url: 'https://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })).toEqual({ ok: true, url: 'https://foo.lan:9119' })
+  })
+
+  it('keeps another port, and an address saved on both schemes, as hosts of their own', async () => {
+    const h = harness()
+    await h.connection.signIn({ url: 'http://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })
+    expect(await h.connection.signIn({ url: 'https://foo.lan:8443', method: 'password', username: 'eric', password: 'pw' })).toEqual({ ok: true })
+    expect(h.hostList.list!().map(host => host.url)).toEqual(['http://foo.lan:9119', 'https://foo.lan:8443'])
+
+    expect(differsOnlyByScheme('https://foo.lan', 'http://foo.lan/')).toBe(true)
+    expect(differsOnlyByScheme('https://foo.lan/hermes', 'http://foo.lan/hermes')).toBe(true)
+    expect(differsOnlyByScheme('https://foo.lan', 'http://foo.lan:9119')).toBe(false)
+    expect(differsOnlyByScheme('https://foo.lan/a', 'http://foo.lan/b')).toBe(false)
+    expect(differsOnlyByScheme('https://foo.lan', 'https://foo.lan')).toBe(false)
+    // Both already saved (a build before this): neither is the other's.
+    expect(hostOnOtherScheme(['http://foo.lan', 'https://foo.lan'], 'https://foo.lan')).toBeNull()
+    expect(hostOnOtherScheme(['http://foo.lan'], 'https://foo.lan')).toBe('http://foo.lan')
+  })
+})
 
 describe('Edit Connection', () => {
   it('moves the open host to its new address in its place, keeping its group', async () => {

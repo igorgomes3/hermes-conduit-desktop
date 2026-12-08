@@ -426,7 +426,8 @@ export interface ConduitApi {
    * 'saved', 'cancelled', or what went wrong.
    */
   saveChatExport(id: string, profile: string | undefined, title: string): Promise<string>
-  signIn(request: SignInRequest): Promise<{ ok: true } | { ok: false; error: string }>
+  /** `movedFrom`: the saved host that signed in again in its place, its address on the other scheme before (shared/hostAddress.ts). */
+  signIn(request: SignInRequest): Promise<{ ok: true; movedFrom?: string } | { ok: false; error: string }>
   cancelSignIn(): Promise<void>
   /** Edit Connection: the open host signs in again at a new address or with a new sign-in, in its place. */
   editHost(from: string, request: SignInRequest): Promise<{ ok: true; url: string } | { ok: false; error: string; savedAs?: string }>

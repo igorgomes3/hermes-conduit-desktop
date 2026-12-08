@@ -11,3 +11,6 @@ export function setSavedHosts(hosts: readonly string[]): void {
 
 /** Whether what's read for `host` may be kept for a switch to draw. */
 export const keepsFor = (host: string): boolean => saved === null || saved.has(host)
+
+/** The saved dashboards' addresses, as App last heard. */
+export const savedHostUrls = (): string[] => (saved ? [...saved] : [])

@@ -365,6 +365,14 @@ function UpdateRow({
       tone = 'ok'
       break
     case 'needsDashboardRestart':
+      if (state.restartsSkipped) {
+        // A host that restarted nothing: the gateway runs the old plugin too (notifier issue 1397).
+        const onHost = t('The new plugin is on the host. Hermes needs a restart to use it.')
+        title = t('Restart Hermes')
+        detail = state.detail ? `${onHost} ${state.detail}` : onHost
+        tone = 'warn'
+        break
+      }
       title = t('Restart the Hermes dashboard to finish')
       detail = state.detail
         ? `${t('The gateway restarted and runs the new plugin. Only the dashboard still runs the old one.')} ${state.detail}`

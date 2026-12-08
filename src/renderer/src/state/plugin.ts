@@ -171,7 +171,9 @@ export type UpdateState =
   | { phase: 'idle' }
   | { phase: 'updating'; step: UpdateStep; chats?: number }
   | { phase: 'updated'; version: string | null }
-  | { phase: 'needsDashboardRestart'; detail: string | null }
+  // restartsSkipped: the host restarted neither the gateway nor the dashboard (a plugin host,
+  // Hermes Desktop: the job's restarts_skipped, plugin 0.243.5+), so Hermes needs the restart.
+  | { phase: 'needsDashboardRestart'; detail: string | null; restartsSkipped?: boolean }
   | { phase: 'failed'; detail: string | null }
   /** Hermes' install scan held the update for confirmation (a caution verdict, plugin 0.192.0+): Update Anyway runs it again accepting it. */
   | { phase: 'scanHeld'; id: string | null; findings: string[]; count: number }
@@ -213,7 +215,11 @@ export function jobState(job: unknown): UpdateState | null {
     case 'done':
       return { phase: 'updated', version: (j.loaded_version as string) ?? (j.version as string) ?? null }
     case 'failed':
-      if (j.code === 'restart_needed') return { phase: 'needsDashboardRestart', detail }
+      if (j.code === 'restart_needed') {
+        return j.restarts_skipped === true
+          ? { phase: 'needsDashboardRestart', detail, restartsSkipped: true }
+          : { phase: 'needsDashboardRestart', detail }
+      }
       // Only a caution verdict can be accepted; Hermes refuses a dangerous one even so.
       if (j.code === 'scan_blocked' && j.scan_verdict === 'caution') {
         const findings = (Array.isArray(j.scan_findings) ? j.scan_findings : []).map(scanFindingLine).filter(Boolean)

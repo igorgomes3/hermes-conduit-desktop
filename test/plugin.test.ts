@@ -102,6 +102,9 @@ describe('host update job', () => {
     expect(jobState({ step: 'waiting_for_chats', running_chats: 3 })).toEqual({ phase: 'updating', step: 'waitingForChats', chats: 3 })
     expect(jobState({ step: 'done', loaded_version: '0.2' })).toEqual({ phase: 'updated', version: '0.2' })
     expect(jobState({ step: 'failed', code: 'restart_needed', detail: 'x' })).toEqual({ phase: 'needsDashboardRestart', detail: 'x' })
+    // A plugin host or Hermes Desktop restarted nothing (notifier issue 1397).
+    expect(jobState({ step: 'failed', code: 'restart_needed', detail: 'x', restarts_skipped: true }))
+      .toEqual({ phase: 'needsDashboardRestart', detail: 'x', restartsSkipped: true })
     // A caution scan can be accepted (Update Anyway); a dangerous one stays a failure.
     const held = {
       step: 'failed',

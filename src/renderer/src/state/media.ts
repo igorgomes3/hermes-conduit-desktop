@@ -8,6 +8,7 @@
 
 import { pageAt, startsPageAt } from './htmlInReplies'
 import { baseName } from './text'
+import { isPulseAddedLine } from './pulseAdded'
 
 export type ReplyBlock =
   | { kind: 'markdown'; text: string }
@@ -310,12 +311,12 @@ function insideCode(line: string, index: number): boolean {
 export const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 
 /**
- * A reply without its `::conduit-board{…}` lines, for what leaves the transcript (Copy, a quote, a live model's
+ * A reply without its `::conduit-board{…}` lines and the plugin's `::conduit-pulse{…}` line, for what leaves the transcript (Copy, a quote, a live model's
  * text): the line draws a board here and means nothing anywhere else. A line in a fence, a code span, a quote or
  * a table is kept, as the reply draws it.
  */
 export function withoutBoardLines(text: string): string {
-  if (!text.includes('::conduit-board{')) return text
+  if (!text.includes('::conduit-board{') && !text.includes('::conduit-pulse{')) return text
   const kept: string[] = []
   let fence: string | null = null
   const lines = text.split('\n')
@@ -325,6 +326,8 @@ export function withoutBoardLines(text: string): string {
     if (fence) {
       if (fenceMatch && fenceMatch[1]!.startsWith(fence)) fence = null
     } else if (fenceMatch) fence = fenceMatch[1]!
+    // The plugin's Pulse line (pulseAdded.ts) is this app's to draw, like a board's.
+    else if (isPulseAddedLine(line)) continue
     // A `|` in prose is not a table: only a real table's lines keep their directive, as the phone reads them.
     else if (line.includes('::conduit-board{') && !line.trim().startsWith('>') && !table.has(index)) {
       let words = line

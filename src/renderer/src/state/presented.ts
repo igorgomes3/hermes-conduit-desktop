@@ -36,7 +36,9 @@ export const PRESENT_FEATURES = [
   'board-cards',
   'diff-cards',
   'composed-cards',
-  'placed-boards'
+  'placed-boards',
+  // The plugin's `::conduit-pulse{…}` line is drawn as "Added to Pulse" (pulseAdded.ts, plugin 0.244.0).
+  'pulse-added'
 ]
 /** The longest Say instead the host keeps. */
 export const MAX_EDIT_TEXT = 2000

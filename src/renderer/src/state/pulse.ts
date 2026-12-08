@@ -230,6 +230,44 @@ export const canAct = (card: PulseCard) =>
 /** Not now's "Don't bring it back": only a card without Done (a whole report). */
 export const canPutAwayForGood = (card: PulseCard) => !canBeDone(card)
 
+/** Pulse put it away following the calendar: its day or time changed, or its entry is cancelled or gone (notifier issue 1334). */
+export const isPutAwayByCalendar = (card: PulseCard) => !isResting(card) && (card.doneBy === 'moved' || card.doneBy === 'calendar')
+
+/**
+ * The morning brief's own card folds, as the phone's does, where other cards have Not now (phone issue 4139):
+ * resting a brief only hid it until the next one replaced it. A fold is kept on this computer for that brief,
+ * by its host, its id and when it came, so another host's brief with the same id (two briefs made the same
+ * second) stays open.
+ */
+export const foldsAway = (card: PulseCard) => card.kind === 'brief'
+export const briefFoldKey = (card: PulseCard, host = '') => `${host ? `${host}\u001f` : ''}${card.id}:${card.createdAt ?? 0}`
+export const FOLDED_BRIEFS_KEY = 'conduit.pulse.foldedBriefs.v1'
+const FOLDED_BRIEFS_MAX = 30
+
+type FoldStore = Pick<Storage, 'getItem' | 'setItem'>
+
+export function readFoldedBriefs(storage: FoldStore = localStorage): string[] {
+  try {
+    const kept = JSON.parse(storage.getItem(FOLDED_BRIEFS_KEY) ?? '[]')
+    return Array.isArray(kept) ? kept.filter((key): key is string => typeof key === 'string').slice(-FOLDED_BRIEFS_MAX) : []
+  } catch {
+    return []
+  }
+}
+
+/** Folds a brief or opens it again, and keeps the newest folds. */
+export function foldBrief(key: string, folded: boolean, storage: FoldStore = localStorage): string[] {
+  const next = readFoldedBriefs(storage).filter(kept => kept !== key)
+  if (folded) next.push(key)
+  const kept = next.slice(-FOLDED_BRIEFS_MAX)
+  try {
+    storage.setItem(FOLDED_BRIEFS_KEY, JSON.stringify(kept))
+  } catch {
+    // A full or closed store: the fold lasts while the page does.
+  }
+  return kept
+}
+
 /** Opens its own chat: one it came from that isn't a Kanban worker's. */
 export const hasChat = (card: PulseCard) => !!card.chatId && card.kanbanTask === undefined
 
@@ -465,7 +503,12 @@ export function backText(at: number, now = Date.now(), language?: string): strin
 
 /** A put-away or done card's label: what put it away and when it comes back, or who saw it done. */
 export function clearedTitle(card: PulseCard, now = Date.now(), language?: string): string {
-  if (!isResting(card)) return card.doneBy === 'pulse' ? t('Done, seen in the chat') : t('Done')
+  if (!isResting(card)) {
+    // Put away by Pulse following the calendar (notifier issue 1334): what the card said about a day stopped being true. Not done.
+    if (card.doneBy === 'moved') return t('The day changed')
+    if (card.doneBy === 'calendar') return t('No longer on the calendar')
+    return card.doneBy === 'pulse' ? t('Done, seen in the chat') : t('Done')
+  }
   const wrongTime = card.reason === 'wrong_time' && card.ratedAt !== undefined && Math.abs((card.dismissedAt ?? 0) - card.ratedAt) < 1000
   const away = wrongTime ? t('Wrong time') : t('Not now')
   return card.restUntil ? `${away} · ${backText(card.restUntil, now, language)}` : away

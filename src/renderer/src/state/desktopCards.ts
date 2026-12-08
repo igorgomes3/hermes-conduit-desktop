@@ -7,13 +7,15 @@
  * directive as written. The plugin's own `::conduit-board{…}` is hidden:
  * the board is drawn where the line is when the reply's turn showed it
  * (boards.ts placeBoards cuts the reply there), else from conduit_show's
- * tool row. A directive is one
+ * tool row. Its `::conduit-pulse{…}` is drawn as one line saying what
+ * Pulse took (pulseAdded.ts). A directive is one
  * at a word's start, `::name{…}` holding only `key="value"` attributes, at
  * least one; in a code span, a fence, a quote or a table cell it stays text,
  * and one still being written shows as text until its closing brace.
  */
 import { gateway } from '../gateway'
 import { t } from '../../../shared/i18n'
+import { PULSE_ADDED, pulseAdded } from './pulseAdded'
 
 export interface Directive {
   name: string
@@ -106,8 +108,11 @@ export function readRichUiCard(id: string): Promise<CardContent | null> {
 
 /** What speech says for a directive, and what it leaves out: a card is said, the board line isn't. */
 export function withSpokenCards(markdown: string): string {
-  return replaceOutsideCode(markdown, d => (d.name === BOARD ? '' : t('(There’s a card here for Hermes Desktop.)')))
+  return replaceOutsideCode(markdown, d => (d.name === BOARD || isPulseLine(d) ? '' : t('(There’s a card here for Hermes Desktop.)')))
 }
+
+/** The plugin's Pulse line, well formed: drawn as a line, never as a card or said. */
+const isPulseLine = (d: Directive) => d.name === PULSE_ADDED && !!pulseAdded(d.attributes)
 
 /** Every directive outside fences and code spans, replaced. */
 function replaceOutsideCode(markdown: string, replace: (d: Directive) => string): string {
@@ -128,7 +133,7 @@ type Node = { type: string; value?: string; children?: Node[]; data?: Record<str
 /** Never cards: a quote is an example and a table cell is table text. */
 const KEEPS_TEXT = new Set(['blockquote', 'tableCell', 'link', 'linkReference'])
 
-/** The remark step: a directive in a text node becomes a `desktop-card` element, and the board line goes. */
+/** The remark step: a directive in a text node becomes a `desktop-card` element, the Pulse line a `pulse-added` one, and the board line goes. */
 export function remarkDesktopCards() {
   const walk = (node: Node) => {
     if (!node.children || KEEPS_TEXT.has(node.type)) return
@@ -141,7 +146,10 @@ export function remarkDesktopCards() {
       }
       for (const part of segments(child.value)) {
         if (typeof part === 'string') next.push({ type: 'text', value: part })
-        else if (part.name !== BOARD)
+        else if (isPulseLine(part)) {
+          const added = pulseAdded(part.attributes)!
+          next.push({ type: 'pulseAdded', data: { hName: 'pulse-added', hProperties: { dataAt: added.at ? String(added.at) : '', dataError: added.error ?? '' } } })
+        } else if (part.name !== BOARD)
           next.push({
             type: 'desktopCard',
             data: { hName: 'desktop-card', hProperties: { dataName: part.name, dataSource: part.source, dataId: richUiId(part) ?? '' } }

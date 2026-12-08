@@ -13,13 +13,14 @@ import { withMathMarked } from '../state/replyMath'
 import { rememberSvgBlockView, svgBlockView, svgPicture } from '../state/svgReply'
 import { rehypeTextDirection } from '../state/textDirection'
 import { DesktopCard } from './DesktopCard'
+import { pulseAddedText } from '../state/pulseAdded'
 import { isMermaidClass, MermaidDiagram } from './MermaidDiagram'
 import { PictureImage, PictureMosaic, pictureFrom } from './Picture'
 import { Icon } from './icons'
 import { SESSION_LINK, sessionInLink } from '../state/workLinks'
 import { pagedPictureAddress } from '../state/chatPictures'
 import { WorkLinks } from './WorkLinkCard'
-import { t } from '@shared/i18n'
+import { locale, t } from '@shared/i18n'
 
 // A single newline is a line break, as replies are written for chat, not for a page.
 // The few tags that read as text draw (htmlInReplies); any other HTML stays text.
@@ -378,6 +379,18 @@ const components: Components = {
     'desktop-card': ({ node }: { node?: { properties?: Record<string, unknown> } }) => {
       const p = node?.properties ?? {}
       return <DesktopCard name={String(p.dataName ?? '')} source={String(p.dataSource ?? '')} id={String(p.dataId ?? '')} />
+    },
+    // The plugin's line for something added to Pulse (pulseAdded.ts).
+    'pulse-added': ({ node }: { node?: { properties?: Record<string, unknown> } }) => {
+      const p = node?.properties ?? {}
+      const error = String(p.dataError ?? '')
+      const at = Number(p.dataAt) || undefined
+      return (
+        <span className={`pulse-added-line${error ? ' refused' : ''}`}>
+          <Icon name="pulse" />
+          {pulseAddedText(error ? { error } : { at }, Date.now(), locale())}
+        </span>
+      )
     }
   } as object)
 }

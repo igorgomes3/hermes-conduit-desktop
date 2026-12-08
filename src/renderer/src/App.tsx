@@ -1845,9 +1845,10 @@ function Shell({
    * Open in New Window moves its chat the same way, and the pane closes.
    */
   const popOut = useCallback(
-    async (target: { id: string; profile?: string; title?: string; botChat?: boolean; host?: string }) => {
+    async (target: { id: string; profile?: string; title?: string; botChat?: boolean; host?: string; lineageRoot?: string }) => {
       const far = !!target.host && target.host !== status.url
-      const lineageRoot = far ? undefined : list.rows?.find(row => row.id === target.id && sameProfileAs(row.profile, target.profile))?.lineageRoot
+      // Another dashboard's row brings its own: its window keys the chat's saved Pinned place and category by it (desktop#1467 review).
+      const lineageRoot = far ? target.lineageRoot : list.rows?.find(row => row.id === target.id && sameProfileAs(row.profile, target.profile))?.lineageRoot
       const bot = far ? undefined : roster.bots?.find(b => sameProfileAs(b.name, target.profile))
       const onScreen = !far && (target.id === selected.id || target.id === chat.storedId)
       // A call in the chat on screen would end with it: the header says so, and a row's menu does the same.
@@ -3113,7 +3114,7 @@ function Shell({
   /** Another dashboard's row whose chat has a window of its own brings the window to the front, with no switch. */
   const selectOtherRow = useCallback(
     (row: OtherChatRow) => {
-      if (chatWindowIds.includes(row.id)) void window.conduit.openChatWindow({ id: row.id, profile: row.profile, title: row.title, host: row.host })
+      if (chatWindowIds.includes(row.id)) void window.conduit.openChatWindow({ id: row.id, profile: row.profile, title: row.title, host: row.host, ...(row.lineageRoot && row.lineageRoot !== row.id ? { lineageRoot: row.lineageRoot } : {}) })
       else openOtherChat(row)
     },
     [chatWindowIds, openOtherChat]
@@ -3792,7 +3793,7 @@ function Shell({
                   onSelect={selectRow}
                   onOpenBeside={besideFits ? openBeside : undefined}
                   onOpenInTab={openRowInTab}
-                  onOpenInWindow={row => void popOut({ id: row.id, profile: row.profile, title: row.title, host: (row as Partial<OtherChatRow>).host })}
+                  onOpenInWindow={row => void popOut({ id: row.id, profile: row.profile, title: row.title, host: (row as Partial<OtherChatRow>).host, lineageRoot: row.lineageRoot })}
                   windowIds={chatWindowIds}
                   canOpenBeside={row => row.id !== selected.id && row.id !== beside?.id && sameProfileAs(row.profile, selected.profile)}
                   onNewChat={newChat}

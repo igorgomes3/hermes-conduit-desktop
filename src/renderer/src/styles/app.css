@@ -11450,11 +11450,19 @@ button.cap-row-text {
   object-fit: cover;
 }
 
-.artifact-thumb .artifact-video-frame {
+.artifact-thumb .artifact-video-frame,
+.artifact-thumb .artifact-pdf-page {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 100%;
+}
+
+/* A page is cropped from its top, where its title is (desktop#1420). */
+.artifact-thumb .artifact-pdf-page img {
+  object-position: top;
 }
 
 .artifact-thumb .artifact-video-mark {

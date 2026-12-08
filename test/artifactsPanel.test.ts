@@ -11,6 +11,9 @@ vi.mock('../src/renderer/src/gateway', () => ({
   GatewayError: class extends Error {}
 }))
 
+const pdfFirstPage = vi.fn(async (_url: string, _edge: number, _signal?: AbortSignal): Promise<string | null> => null)
+vi.mock('../src/renderer/src/state/pdfThumb', () => ({ pdfFirstPage: (...args: [string, number, AbortSignal?]) => pdfFirstPage(...args) }))
+
 const FAR = 'https://far.example'
 const row = (path: string, seconds: number, exists = true) => ({
   kind: 'image',
@@ -1257,6 +1260,58 @@ describe('the Artifacts page: video previews', () => {
     const { host, root } = await renderPage()
     expect(http.mock.calls.some(c => String(c[1]).includes('read-data-url'))).toBe(true)
     expect(host.querySelector('.artifact-thumb img')).toBeNull()
+    act(() => root.unmount())
+  })
+})
+
+describe('the Artifacts page: a PDF’s first page (desktop#1420)', () => {
+  const PANEL = '../src/renderer/src/components/ArtifactsPanel.tsx'
+  beforeEach(() => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    pdfFirstPage.mockReset()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+  const doc = (path: string, size: number) => ({ ...row(path, 5_000), kind: 'document', size })
+  const served = { ok: true, version: '0.241.3', capabilities: ['artifacts'] }
+  const renderPage = async () => {
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ PANEL)) as { ArtifactsPanel: unknown }
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(createElement(ArtifactsPanel as never, { page: true, sessionIds: [] } as never)))
+    await settle()
+    return { host, root }
+  }
+
+  it('draws page 1 in the row from the file read, at twice the thumb’s size', async () => {
+    pdfFirstPage.mockResolvedValue('data:image/png;base64,cGFnZQ==')
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities')
+        ? served
+        : path.includes('read-data-url')
+          ? { data_url: 'data:application/pdf;base64,JVBERi0=' }
+          : { ok: true, items: [doc('/here/report.pdf', 2_048)], next_before: null }
+    )
+    const { host, root } = await renderPage()
+    await settle()
+    expect(pdfFirstPage).toHaveBeenCalledWith('data:application/pdf;base64,JVBERi0=', 96, expect.anything())
+    expect(host.querySelector('.artifact-pdf-page img')?.getAttribute('src')).toBe('data:image/png;base64,cGFnZQ==')
+    act(() => root.unmount())
+  })
+
+  it('keeps the document glyph when the page can’t be drawn, for a file over the limit, and for a document that isn’t a PDF', async () => {
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities')
+        ? served
+        : path.includes('read-data-url')
+          ? { data_url: 'data:application/pdf;base64,JVBERi0=' }
+          : { ok: true, items: [doc('/here/broken.pdf', 1_024), doc('/here/huge.pdf', 17 * 1024 * 1024), doc('/here/notes.docx', 1_024)], next_before: null }
+    )
+    const { host, root } = await renderPage()
+    await settle()
+    expect(host.querySelector('.artifact-thumb img')).toBeNull()
+    const reads = http.mock.calls.filter(c => String(c[1]).includes('read-data-url')).map(c => String(c[1]))
+    expect(reads.some(path => path.includes('broken.pdf'))).toBe(true)
+    expect(reads.some(path => path.includes('huge.pdf') || path.includes('notes.docx'))).toBe(false)
     act(() => root.unmount())
   })
 })

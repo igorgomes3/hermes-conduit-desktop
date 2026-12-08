@@ -36,6 +36,7 @@ import { isPagePath } from '@shared/viewFileRules'
 import { pictureHost } from '../state/gatewayPictures'
 import { GatewayPicture, PictureImage, PictureProfile, useSeen } from './Picture'
 import { Icon, type IconName } from './icons'
+import { pdfFirstPage } from '../state/pdfThumb'
 import { KEPT_PROFILES_MAX_AGE_MS, keptArtifactKey, profileNames, type HostBadge, type KeptArtifact } from '../state/keptHosts'
 import type { KeptHost } from '@shared/ipc'
 import { HostBadgeMark } from './CombinedDashboards'
@@ -176,50 +177,126 @@ const put = (stores: Store[], store: Store) =>
 const inside = (path: string, folder?: string | null) =>
   !!folder && (path === folder || path.startsWith(folder.replace(/[\\/]+$/, '') + '/') || path.startsWith(folder.replace(/[\\/]+$/, '') + '\\'))
 
-/** Frames already drawn in this launch, by artifact id: scrolling back doesn't decode the video again. */
-const videoFrames = new Map<string, string>()
+/** Previews already drawn in this launch, by artifact: scrolling back doesn't decode the file again. */
+const previewFrames = new Map<string, string>()
 /** Reads already under way, so a StrictMode remount joins the first instead of reading up to 16 MB twice. */
-const videoLoads = new Map<string, { promise: Promise<unknown>; signal: AbortSignal }>()
-const VIDEO_FRAMES_MAX = 40
+const previewLoads = new Map<string, { promise: Promise<unknown>; signal: AbortSignal }>()
+const PREVIEW_FRAMES_MAX = 40
 /** The most a preview reads: `/api/fs/read-data-url` stops at 16 MB. */
-const VIDEO_PREVIEW_LIMIT = 16 * 1024 * 1024
+const PREVIEW_LIMIT = 16 * 1024 * 1024
+/** A preview's longer edge, in pixels: twice the 40 px thumb, for a sharp picture on a Retina screen. */
+const PREVIEW_EDGE = 96
 
-/** A video's first frame in a row's thumb, read from the host; the video glyph when it can't be read. */
-function VideoThumb({ item, cacheKey, load }: { item: ArtifactItem; cacheKey: string; load: (signal?: AbortSignal) => Promise<unknown> }) {
+/** Whether a row's file is a PDF, by its name or path. */
+const isPdf = (item: ArtifactItem, path?: string | null) => /\.pdf$/i.test(item.name || '') || /\.pdf$/i.test(path ?? '')
+
+/** A video's first frame, a moment in so a clip fading in from black still shows something; null when Chromium can't draw it. */
+function videoFrame(url: string, signal: AbortSignal): Promise<string | null> {
+  return new Promise(resolve => {
+    const video = document.createElement('video')
+    const done = (frame: string | null) => {
+      release(video)
+      resolve(frame)
+    }
+    if (signal.aborted) return done(null)
+    signal.addEventListener('abort', () => done(null), { once: true })
+    video.preload = 'metadata'
+    video.muted = true
+    video.playsInline = true
+    video.src = url
+    const draw = () => {
+      if (signal.aborted) return
+      try {
+        const edge = Math.max(video.videoWidth, video.videoHeight)
+        if (!edge) return
+        const scale = Math.min(1, PREVIEW_EDGE / edge)
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
+        const context = canvas.getContext('2d')
+        if (!context) return
+        context.drawImage(video, 0, 0, canvas.width, canvas.height)
+        done(canvas.toDataURL('image/png'))
+      } catch {
+        // A codec Chromium can't draw keeps the video glyph.
+      }
+    }
+    const seek = () => {
+      const duration = video.duration
+      if (!Number.isFinite(duration) || duration <= 0) {
+        draw()
+        return
+      }
+      try {
+        video.currentTime = Math.min(0.1, duration)
+      } catch {
+        draw()
+      }
+    }
+    video.onloadedmetadata = seek
+    video.onloadeddata = seek
+    video.onseeked = draw
+    video.onerror = () => done(null)
+  })
+}
+
+/**
+ * A preview in a row's thumb, read from the host up to 16 MB and drawn by
+ * `draw`: a video's first frame or a PDF's first page (desktop#1420). The
+ * glyph stays when the file is larger, its read fails or it can't be drawn.
+ */
+function PreviewThumb({
+  item,
+  cacheKey,
+  load,
+  draw,
+  glyph,
+  className,
+  mark
+}: {
+  item: ArtifactItem
+  cacheKey: string
+  load: (signal?: AbortSignal) => Promise<unknown>
+  draw: (url: string, signal: AbortSignal) => Promise<string | null>
+  glyph: IconName
+  className: string
+  mark?: string
+}) {
   const [seenRef, seen] = useSeen<HTMLSpanElement>()
-  const [src, setSrc] = useState<string | null>(() => videoFrames.get(cacheKey) ?? null)
+  const [src, setSrc] = useState<string | null>(() => previewFrames.get(cacheKey) ?? null)
   const loadRef = useRef(load)
   loadRef.current = load
-  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const drawRef = useRef(draw)
+  drawRef.current = draw
 
   useEffect(() => {
     if (!seen) return
-    const kept = videoFrames.get(cacheKey)
+    const kept = previewFrames.get(cacheKey)
     if (kept) {
       setSrc(kept)
       return
     }
     // The key can change under a kept row (another profile's file at the
-    // same path): never show the last key's frame while this one loads.
+    // same path): never show the last key's preview while this one loads.
     setSrc(null)
-    if (item.size !== undefined && item.size > VIDEO_PREVIEW_LIMIT) return
+    if (item.size !== undefined && item.size > PREVIEW_LIMIT) return
     let live = true
     const stop = new AbortController()
-    const running = videoLoads.get(cacheKey)
+    const running = previewLoads.get(cacheKey)
     let pending: Promise<unknown>
     if (running && !running.signal.aborted) {
       pending = running.promise
     } else {
-      if (running) videoLoads.delete(cacheKey)
+      if (running) previewLoads.delete(cacheKey)
       pending = loadRef.current(stop.signal).finally(() => {
-        if (videoLoads.get(cacheKey)?.promise === pending) videoLoads.delete(cacheKey)
+        if (previewLoads.get(cacheKey)?.promise === pending) previewLoads.delete(cacheKey)
       })
-      videoLoads.set(cacheKey, { promise: pending, signal: stop.signal })
+      previewLoads.set(cacheKey, { promise: pending, signal: stop.signal })
     }
     void pending
-      .then(raw => {
+      .then(async raw => {
         if (!live) return
-        const already = videoFrames.get(cacheKey)
+        const already = previewFrames.get(cacheKey)
         if (already) {
           setSrc(already)
           return
@@ -227,71 +304,28 @@ function VideoThumb({ item, cacheKey, load }: { item: ArtifactItem; cacheKey: st
         const r = (raw ?? {}) as { data_url?: unknown; dataUrl?: unknown }
         const url = typeof r.data_url === 'string' ? r.data_url : typeof r.dataUrl === 'string' ? r.dataUrl : null
         if (!url) return
-        const video = document.createElement('video')
-        videoRef.current = video
-        video.preload = 'metadata'
-        video.muted = true
-        video.playsInline = true
-        video.src = url
-        const draw = () => {
-          if (!live) return
-          try {
-            const edge = Math.max(video.videoWidth, video.videoHeight)
-            if (!edge) return
-            const scale = Math.min(1, 96 / edge)
-            const canvas = document.createElement('canvas')
-            canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
-            canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
-            const context = canvas.getContext('2d')
-            if (!context) return
-            context.drawImage(video, 0, 0, canvas.width, canvas.height)
-            const frame = canvas.toDataURL('image/png')
-            if (videoFrames.size >= VIDEO_FRAMES_MAX) videoFrames.delete(videoFrames.keys().next().value as string)
-            videoFrames.set(cacheKey, frame)
-            setSrc(frame)
-            release(video)
-          } catch {
-            // A codec Chromium can't draw keeps the video glyph.
-          }
-        }
-        // A moment in, so a clip fading in from black still shows something.
-        const seek = () => {
-          const duration = video.duration
-          if (!Number.isFinite(duration) || duration <= 0) {
-            draw()
-            return
-          }
-          try {
-            video.currentTime = Math.min(0.1, duration)
-          } catch {
-            draw()
-          }
-        }
-        video.onloadedmetadata = seek
-        video.onloadeddata = seek
-        video.onseeked = draw
-        video.onerror = () => {
-          videoRef.current = null
-          release(video)
-        }
+        const frame = await drawRef.current(url, stop.signal)
+        if (!live || !frame) return
+        if (previewFrames.size >= PREVIEW_FRAMES_MAX) previewFrames.delete(previewFrames.keys().next().value as string)
+        previewFrames.set(cacheKey, frame)
+        setSrc(frame)
       })
       .catch(() => undefined)
     return () => {
       live = false
       stop.abort()
-      if (videoRef.current) release(videoRef.current)
     }
   }, [cacheKey, item.size, seen])
 
   return (
-    <span className="artifact-video-frame" ref={seenRef}>
+    <span className={className} ref={seenRef}>
       {src ? (
         <>
           <img src={src} alt={item.name} />
-          <span className="artifact-video-mark" aria-hidden="true" />
+          {mark ? <span className={mark} aria-hidden="true" /> : null}
         </>
       ) : (
-        <Icon name="video" />
+        <Icon name={glyph} />
       )}
     </span>
   )
@@ -607,6 +641,10 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
     return outcome.result
   }
 
+  /** A preview's key: the dashboard and profile the file is read from, and the artifact. */
+  const previewKey = (item: ArtifactItem) =>
+    `${elsewhere(item)?.dashboard ?? pictureHost() ?? ''}\u0000${elsewhere(item)?.dashboardProfile ?? item.storeProfile ?? profile ?? ''}\u0000${item.id}`
+
   const chats = useMemo(() => new Set(sessionIds), [ids]) // eslint-disable-line react-hooks/exhaustive-deps
   // A chat's own saved ones; every chat's on the page, with each other store's (a Bot Chat's only its own chats').
   const ownSaved = useMemo(
@@ -832,10 +870,23 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
             ) : item.kind === 'image' && item.url ? (
               <PictureImage src={item.url} name={item.name} className="artifact-picture" still />
             ) : item.kind === 'video' && path ? (
-              <VideoThumb
+              <PreviewThumb
                 item={item}
-                cacheKey={`${elsewhere(item)?.dashboard ?? pictureHost() ?? ''}\u0000${elsewhere(item)?.dashboardProfile ?? item.storeProfile ?? profile ?? ''}\u0000${item.id}`}
+                cacheKey={previewKey(item)}
                 load={signal => fileData(item, path, signal)}
+                draw={videoFrame}
+                glyph="video"
+                className="artifact-video-frame"
+                mark="artifact-video-mark"
+              />
+            ) : item.kind === 'document' && path && isPdf(item, path) ? (
+              <PreviewThumb
+                item={item}
+                cacheKey={previewKey(item)}
+                load={signal => fileData(item, path, signal)}
+                draw={(url, signal) => pdfFirstPage(url, PREVIEW_EDGE, signal)}
+                glyph={ICONS.document}
+                className="artifact-pdf-page"
               />
             ) : dashboardOf(item)?.badge ? (
               <HostBadgeMark badge={dashboardOf(item)!.badge!} />
@@ -1082,9 +1133,9 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
       title={t('Refresh')}
       onClick={() => {
         forgetPageCache()
-        // A file rewritten at the same path gets a new first frame.
-        videoFrames.clear()
-        videoLoads.clear()
+        // A file rewritten at the same path gets a new preview.
+        previewFrames.clear()
+        previewLoads.clear()
         // A page open in the viewer keeps its old URL otherwise: read it again now, even if it refused before.
         if (viewer?.item.kind === 'page') void open(viewer.item)
         setFeed({ stores: [], pending: 1, error: null })

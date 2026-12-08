@@ -15,10 +15,15 @@ vi.mock('../src/renderer/src/gateway', () => ({
 }))
 
 const tellSpy = vi.fn()
-vi.mock('../src/renderer/src/state/dialogs', async importOriginal => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  tell: (...args: unknown[]) => tellSpy(...args)
-}))
+let askAnswer: boolean | undefined
+vi.mock('../src/renderer/src/state/dialogs', async importOriginal => {
+  const original = await importOriginal<Record<string, unknown> & { ask: (...args: unknown[]) => Promise<boolean> }>()
+  return {
+    ...original,
+    tell: (...args: unknown[]) => tellSpy(...args),
+    ask: (...args: unknown[]) => (askAnswer === undefined ? original.ask(...args) : Promise.resolve(askAnswer))
+  }
+})
 
 interface Item {
   key: string
@@ -43,6 +48,7 @@ const settle = () => act(async () => void (await Promise.resolve().then(() => Pr
 const withoutArrow = (list: string[]) => list.map(label => label.replace(/ ›$/, ''))
 
 beforeEach(() => {
+  askAnswer = undefined
   copies = []
   slow = false
   release = null
@@ -375,6 +381,23 @@ describe('the menu of a chat in a window of its own', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('drops a deleted chat’s saved Pinned place by its lineage root, here and in the combined order (desktop#1467)', async () => {
+    const root = 'root_compacted'
+    localStorage.setItem('conduit.pinnedChatOrder.h', JSON.stringify({ byProfile: { writer: ['other', root] }, mixed: [] }))
+    localStorage.setItem('conduit.combinedPinnedChatOrder', JSON.stringify([`h\u001fwriter\u001f${root}`, 'far\u001fdefault\u001fx']))
+    const closed = vi.spyOn(window, 'close').mockImplementation(() => {})
+    askAnswer = true
+    await popup({ lineageRoot: root })
+    click(more())
+    click(item('Delete'))
+    await settle()
+    await settle()
+    expect(JSON.parse(localStorage.getItem('conduit.pinnedChatOrder.h')!).byProfile.writer).toEqual(['other'])
+    expect(JSON.parse(localStorage.getItem('conduit.combinedPinnedChatOrder')!)).toEqual(['far\u001fdefault\u001fx'])
+    expect(http).toHaveBeenCalledWith('PUT', expect.stringContaining('conduit-prefs'), expect.objectContaining({ changes: { 'chats.pinned_order': ['other'] } }))
+    closed.mockRestore()
   })
 
   it('reads no categories, Done or mute for a window that has no menu', async () => {

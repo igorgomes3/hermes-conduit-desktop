@@ -44,7 +44,7 @@ describe('orbs: what a bot is doing (docs/design/animation-libraries.md, Eric 20
 
   it('puts an orb where a bot works and the one spinner where the app waits', () => {
     expect(read('components/Transcript.tsx')).toMatch(/<Orb state=\{orbForTool\(item\.name\)\} \/>/)
-    expect(read('components/Transcript.tsx')).toMatch(/state\.running && \(state\.status \|\| state\.items\[state\.items\.length - 1\]\?\.kind === 'user'\)/)
+    expect(read('components/Transcript.tsx')).toMatch(/state\.running && \(state\.status \|\| !replyStreams\(state\.items\)\)/)
     expect(read('components/LiveWorkDock.tsx')).toMatch(/<Orb state=\{orbForStep\(work\.step\)\} \/>/)
     expect(read('components/BackgroundWorkDock.tsx')).toMatch(/<Orb state="working" \/>/)
     expect(read('components/TitleBar.tsx')).toMatch(/<Orb state="connecting" size=\{32\} \/>/)

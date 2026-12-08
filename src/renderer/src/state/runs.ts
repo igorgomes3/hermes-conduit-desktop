@@ -51,15 +51,43 @@ export function span(steps: StepItem[]): number | null {
   let first: number | null = null
   let last: number | null = null
   for (const step of steps) {
-    if (step.kind !== 'tool' || step.at == null) continue
+    if (step.at == null) continue
     const end = step.at + (step.durationS ?? 0) * 1000
     first = first === null ? step.at : Math.min(first, step.at)
     last = last === null ? end : Math.max(last, end)
   }
   if (first !== null && last !== null) return (last - first) / 1000
   // No row times: the steps' own durations.
-  const durations = steps.flatMap(s => (s.kind === 'tool' && s.durationS != null ? [s.durationS] : []))
+  const durations = steps.flatMap(s => (s.durationS != null ? [s.durationS] : []))
   return durations.length ? durations.reduce((a, b) => a + b, 0) : null
+}
+
+/** When a run's first timed step started, which its line counts up from while the turn runs; null without one. */
+export function runStart(steps: StepItem[]): number | null {
+  let first: number | null = null
+  for (const step of steps) if (step.at != null) first = first === null ? step.at : Math.min(first, step.at)
+  return first
+}
+
+/**
+ * When the running turn began, for the status line's timer: your newest message that started a turn, as the
+ * phone's ChatView.turnStart reads it. A steer went into the turn already running, so it never restarts the count.
+ */
+export function turnStart(items: readonly TranscriptItem[]): number | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!
+    if (item.kind === 'user' && !item.steer) return item.at ?? null
+  }
+  return null
+}
+
+/** A running timer's face, "0:07", "1:05", "1:02:03", as the phone's working line counts. */
+export function clockText(seconds: number): string {
+  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return hours ? `${hours}:${two(minutes)}:${two(total % 60)}` : `${minutes}:${two(total % 60)}`
 }
 
 /** "12s", "1m 5s"; null under a second, which reads as no time at all. */

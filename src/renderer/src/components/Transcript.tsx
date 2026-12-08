@@ -38,7 +38,8 @@ import { DEFAULT_DISPLAY, type ChatDisplay } from '../state/display'
 import { liveDoing, orbForDoing, orbForTool, toolItemTitle } from '../state/liveDoing'
 import { readAloud, stopReading, useReadingKey } from '../state/readAloud'
 import { VOICE_FILE_PREFIX, parseVoiceMessage } from '../state/voice'
-import { foldRuns, isStep, span, spanText, type Row } from '../state/runs'
+import { foldRuns, isStep, runStart, span, spanText, turnStart, type Row } from '../state/runs'
+import { Elapsed, useElapsed } from './Elapsed'
 import { useStepSummaries, type StepSummaries } from '../state/useStepSummaries'
 import { callLength, firstTime, withCalls, type ChatCall } from '../state/voiceCalls'
 import { followedUpKeys } from '../state/predictive'
@@ -1018,6 +1019,11 @@ const Item = memo(function Item({
           <summary>
             <Icon name="chats" />
             {item.streaming ? t('Thinking…') : t('Thought')}
+            {item.streaming && item.at != null ? (
+              <Elapsed since={item.at} />
+            ) : item.durationS != null && item.durationS >= 0.05 ? (
+              <span className="time">{item.durationS.toFixed(1)}s</span>
+            ) : null}
             <span className="show">{t('Show')}</span>
           </summary>
           <div className="thinking-text">{item.text}</div>
@@ -1037,7 +1043,11 @@ const Item = memo(function Item({
           <span className="card-body">
             <span className="card-title">
               {sentTo ? (done ? t('Messaged {name}', { name: sentTo }) : t('Messaging {name}…', { name: sentTo })) : toolItemTitle(item)}{' '}
-              {item.durationS != null ? <span className="time">{item.durationS.toFixed(1)}s</span> : null}
+              {item.durationS != null ? (
+                <span className="time">{item.durationS.toFixed(1)}s</span>
+              ) : !done && item.at != null ? (
+                <Elapsed since={item.at} />
+              ) : null}
             </span>
             {sent?.message ? (
               <span className="card-detail">{sent.message}</span>
@@ -1140,6 +1150,7 @@ export function StepRun({
   const open = choice ?? ((live && openWhileRunning) || expandTools)
   const count = t('{count} steps', { count: String(row.items.length) })
   const time = live ? null : spanText(span(row.items), locale())
+  const started = live ? runStart(row.items) : null
   const thoughts = row.items.some(i => i.kind === 'thinking')
   const tools = row.items.some(i => i.kind === 'tool')
   return (
@@ -1149,7 +1160,7 @@ export function StepRun({
           {thoughts ? <Icon name="chats" /> : null}
           {tools ? <Icon name="code" /> : null}
         </span>
-        <span className="step-run-title">{time ? `${count} · ${time}` : count}</span>
+        <span className="step-run-title">{started !== null ? <LiveRunTitle count={count} since={started} /> : time ? `${count} · ${time}` : count}</span>
         <Icon name="chevron" className="step-run-chevron" />
       </button>
       {summary ? <p className="step-run-summary">{summary}</p> : null}
@@ -1169,6 +1180,22 @@ export function StepRun({
         </div>
       ) : null}
     </div>
+  )
+}
+
+/** A running run's line, "4 steps · 12s", its time counting up until the turn settles and the run's own span takes over (issue 1456). */
+function LiveRunTitle({ count, since }: { count: string; since: number }) {
+  const time = spanText(useElapsed(since), locale())
+  return (
+    <>
+      {count}
+      {time ? (
+        <span role="timer" aria-live="off">
+          {' · '}
+          {time}
+        </span>
+      ) : null}
+    </>
   )
 }
 
@@ -1208,6 +1235,12 @@ function ReviewRun({ count, children }: { count: number; children: React.ReactNo
       {open ? <div className="step-run-body">{children}</div> : null}
     </div>
   )
+}
+
+/** The reply's words are streaming in: they are the sign of life, and the status line steps aside, as on the phone. */
+function replyStreams(items: readonly TranscriptItem[]): boolean {
+  const last = items[items.length - 1]
+  return last?.kind === 'assistant' && last.streaming
 }
 
 /** How long a jump's smooth scroll to its row may take, in ms. */
@@ -1402,6 +1435,8 @@ export function Transcript({
   const start = windowed.chat === chatKey ? heldStart(rows, windowed.start, windowed.anchor) : null
   const drawnWindow = rowWindow(rows.length, start)
   const drawn = drawnWindow.start > 0 ? rows.slice(drawnWindow.start, drawnWindow.end) : rows
+  // The running turn's start, for the status line's timer: its own start when it began while the chat was open.
+  const turnStarted = state.running ? (state.turnAt ?? turnStart(state.items)) : null
   // What the scroll listener reads: the rows and the window as this frame has them.
   liveRows.current.rows = rows
   liveRows.current.start = drawnWindow.start
@@ -1865,13 +1900,15 @@ export function Transcript({
           {requests.map(request => (
             <RequestCard key={drawKey(`request-${request.id}`)} request={request} />
           ))}
-          {state.running && (state.status || state.items[state.items.length - 1]?.kind === 'user') ? (
-            // Hermes' own status, else Thinking… until the reply's first step or word arrives, so a sent
-            // message never sits there with nothing under it. Its words and orb are the Bots line's
-            // (liveDoing, orbForDoing), so the two never disagree.
+          {state.running && (state.status || !replyStreams(state.items)) ? (
+            // The turn's line, there until its words stream, as the phone's working line: Hermes' own status,
+            // else the running step or thought, Thinking… before the first one and Working… between them, with
+            // how long the turn has run, so a long step never reads as a hung chat (issue 1456). Its words
+            // and orb are the Bots line's (liveDoing, orbForDoing), so the two never disagree.
             <div className="status-line" role="status">
               <Orb state={orbForDoing(liveDoing(state.items, state.status))} />
-              {liveDoing(state.items, state.status)}
+              {liveDoing(state.items, state.status) ?? t('Working…')}
+              {turnStarted !== null ? <Elapsed since={turnStarted} face="clock" /> : null}
             </div>
           ) : null}
         </div>

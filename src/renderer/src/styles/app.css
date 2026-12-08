@@ -761,6 +761,12 @@ a:hover {
   color: var(--accent-time);
 }
 
+/* A count that ticks while its step or turn runs: its digits keep their width, so the row holds still. */
+.elapsed,
+.step-run-title [role='timer'] {
+  font-variant-numeric: tabular-nums;
+}
+
 .assistant {
   font-size: 15px;
   line-height: 23px;

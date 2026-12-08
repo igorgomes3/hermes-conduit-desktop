@@ -6,6 +6,7 @@
  */
 import { t } from '../../../shared/i18n'
 import { dashboardProfilePath } from './dashboardProfile'
+import { reasoningLabel, reasoningWord } from './models'
 
 export const WORK = '/api/plugins/conduit_push/workstreams'
 
@@ -108,7 +109,9 @@ function modelLabel(value: unknown): string {
   if (!value || typeof value !== 'object') return ''
   const picked = value as Row
   const model = str(picked.model).trim()
-  const effort = str(picked.reasoning_effort).trim()
+  const raw = str(picked.reasoning_effort).trim()
+  // Reasoning off reads "Off", as the Model panel and a job's model line say it; other levels stay as the bot named them.
+  const effort = reasoningWord(raw) === 'none' ? reasoningLabel(raw) : raw
   return model ? (effort ? `${model} · ${effort}` : model) : ''
 }
 

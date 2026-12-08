@@ -72,6 +72,8 @@ describe('a workstream on a model the bot named (app issue 2788)', () => {
     const named = parseItem({ ref: 'W1', kind: 'workstream', model: { model: 'claude-opus-5-5', provider: 'anthropic', reasoning_effort: 'xhigh' } })
     expect(named?.model).toBe('claude-opus-5-5 · xhigh')
     expect(parseItem({ ref: 'W2', kind: 'workstream', model: { model: 'gpt-5.5' } })?.model).toBe('gpt-5.5')
+    const levels = ['none', 'minimal', 'low', 'medium', 'high', 'max'].map(reasoning_effort => parseItem({ ref: 'W5', kind: 'workstream', model: { model: 'claude-x', reasoning_effort } })?.model)
+    expect(levels).toEqual(['claude-x · Off', 'claude-x · minimal', 'claude-x · low', 'claude-x · medium', 'claude-x · high', 'claude-x · max'])
     expect(parseItem({ ref: 'W3', kind: 'workstream', model: null })?.model).toBe('')
     expect(parseItem({ ref: 'W4', kind: 'workstream' })?.model).toBe('')
   })

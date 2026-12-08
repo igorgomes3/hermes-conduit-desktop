@@ -7,6 +7,7 @@ import {
   FACE_SHAPES,
   accentTitle,
   applyAccent,
+  customSwatchColor,
   applyChatFont,
   applyFaceShape,
   chatFontTitle,
@@ -237,7 +238,7 @@ export function AppearancePage({
           <label
             className={isHex(accent) ? 'accent-swatch custom on' : 'accent-swatch custom'}
             title={t('Custom color')}
-            style={isHex(accent) ? { background: accent } : undefined}
+            style={isHex(accent) ? { background: customSwatchColor(accent, dark) } : undefined}
           >
             <input
               type="color"

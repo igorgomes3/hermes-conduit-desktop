@@ -16,6 +16,17 @@ describe('accent', () => {
     expect(swatchColor('amber', true)).toBe('#e0ab47')
     expect(swatchColor('green', false)).toBe(hex([0.09, 0.47, 0.27]))
   })
+  it('shows a custom swatch in the shade the window draws, not the pick', async () => {
+    // hermes-conduit issue 4195: a pastel blue is darkened in Light, kept in Dark.
+    const { customSwatchColor, customShades, hsl, parseHex } = await import('../src/renderer/src/state/appearance')
+    expect(customSwatchColor('#A7C6FF', true)).toBe('#a7c6ff')
+    const light = customSwatchColor('#A7C6FF', false)
+    expect(light).not.toBe('#a7c6ff')
+    expect(light).toBe(hex(customShades('#A7C6FF').light))
+    expect(accentStyle('#A7C6FF')).toContain(`prefers-color-scheme: light) { :root { --accent: ${light};`)
+    // The shade keeps the pick's hue.
+    expect(hsl(parseHex(light))[0]).toBeCloseTo(hsl(parseHex('#A7C6FF'))[0], 0)
+  })
   it('picks the mark with more contrast', () => {
     expect(markColor([1, 1, 1])).toBe('#000000')
     expect(markColor([0.1, 0.1, 0.4])).toBe('#ffffff')

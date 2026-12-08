@@ -145,6 +145,14 @@ export function markColor(fill: RGB): '#000000' | '#ffffff' {
 /** The swatch's color in the mode the window shows. */
 export const swatchColor = (choice: AccentChoice, dark: boolean) => hex(PRESETS[choice].color[dark ? 0 : 1])
 
+/**
+ * The custom swatch's color in the mode the window shows: the shade the app
+ * draws, as the presets' swatches show theirs, not the pick it came from
+ * (hermes-conduit issue 4195: a pastel pick is darkened in Light, and a
+ * swatch still showing the pastel read as Light ignoring the color).
+ */
+export const customSwatchColor = (pick: `#${string}`, dark: boolean) => hex(customShades(pick)[dark ? 'dark' : 'light'])
+
 interface Shades {
   color: RGB
   soft: RGB

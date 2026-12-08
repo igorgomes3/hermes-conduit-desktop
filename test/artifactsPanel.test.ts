@@ -1134,6 +1134,65 @@ describe('the Artifacts page: Videos and Audios wait for the host groups', () =>
     act(() => root.unmount())
   })
 
+  it("hides them after a profile switch until the new profile answers (desktop#1419)", async () => {
+    let answerSecond: (value: unknown) => void = () => {}
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities')
+        ? path.includes('profile=second')
+          ? new Promise(resolve => (answerSecond = resolve))
+          : caps(['artifacts', 'artifact-video-audio'])
+        : { ok: true, items: [], next_before: null }
+    )
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ PANEL)) as { ArtifactsPanel: unknown }
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const render = (profile: string) =>
+      act(() => root.render(createElement(ArtifactsPanel as never, { page: true, sessionIds: [], profile } as never)))
+    render('first')
+    await settle()
+    expect(chips(host)).toEqual(['All', 'Images', 'Videos', 'Audios', 'Pages', 'Files', 'Links'])
+
+    render('second')
+    await settle()
+    expect(chips(host)).toEqual(['All', 'Images', 'Pages', 'Files', 'Links'])
+    await act(async () => answerSecond(caps(['artifacts'])))
+    await settle()
+    expect(chips(host)).toEqual(['All', 'Images', 'Pages', 'Files', 'Links'])
+    act(() => root.unmount())
+  })
+
+  it("asks a far host again after a read that couldn't tell, instead of hiding them for minutes (desktop#1418)", async () => {
+    const far = 'https://far-briefly-away.example'
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities') ? caps(['artifacts', 'artifact-video-audio']) : { ok: true, items: [], next_before: null }
+    )
+    let away = true
+    ;(window as unknown as { conduit: unknown }).conduit = {
+      keptHttp: async (_url: string, path: string) =>
+        path === '/api/profiles'
+          ? { ok: true, result: { profiles: [{ name: 'default' }] } }
+          : path.includes('/capabilities')
+            ? away
+              ? { ok: false, error: 'Not connected to that Hermes.' }
+              : { ok: true, result: caps(['artifacts', 'artifact-video-audio']) }
+            : { ok: true, result: { ok: true, items: [], next_before: null } }
+    }
+    const { host, root } = await draw({
+      kept: [{ url: far, state: 'live' }],
+      dashboards: [
+        { url: 'https://here.example', name: 'Here', badge: null },
+        { url: far, name: 'Far', badge: null }
+      ]
+    })
+    expect(chips(host)).toEqual(['All', 'Images', 'Pages', 'Files', 'Links'])
+
+    away = false
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')!.click())
+    await settle()
+    expect(chips(host)).toEqual(['All', 'Images', 'Videos', 'Audios', 'Pages', 'Files', 'Links'])
+    act(() => root.unmount())
+  })
+
   it('goes back to All when Refresh finds the host no longer serves them', async () => {
     http.mockImplementation(async (_method: string, path: string) =>
       path.includes('/capabilities') ? caps(['artifacts', 'artifact-video-audio']) : { ok: true, items: [], next_before: null }

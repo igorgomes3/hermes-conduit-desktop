@@ -142,16 +142,30 @@ async function farProfiles(url: string): Promise<{ names: string[]; error: strin
   return { names: read ?? last?.names ?? ['default'], error: listed.ok ? null : listed.error }
 }
 
-/** Whether another combined host lists videos and audio on their own, asked again after KEPT_PROFILES_MAX_AGE_MS as farProfiles does (artifact-video-audio). */
-const farVideoAudio = new Map<string, { read: Promise<boolean>; at: number }>()
-function hostListsVideoAndAudio(url: string): Promise<boolean> {
+/**
+ * Whether another combined host lists videos and audio on their own, asked
+ * again after KEPT_PROFILES_MAX_AGE_MS as farProfiles does (artifact-video-audio).
+ * Only a clean answer is kept: a plugin that reported, or a route the host
+ * doesn't have. A read that couldn't tell (the host briefly away, the plugin
+ * restarting) is null and isn't kept, so the next ask reads again (desktop#1418).
+ */
+const farVideoAudio = new Map<string, { read: Promise<boolean | null>; at: number }>()
+function hostListsVideoAndAudio(url: string): Promise<boolean | null> {
   const last = farVideoAudio.get(url)
   if (last && Date.now() - last.at <= KEPT_PROFILES_MAX_AGE_MS) return last.read
-  const read = window.conduit
+  const read: Promise<boolean | null> = window.conduit
     .keptHttp(url, STATUS_PATH)
-    .then(outcome => outcome.ok && serves(pluginStatus(outcome.result), [VIDEO_AUDIO_CAPABILITY]))
-    .catch(() => false)
-  farVideoAudio.set(url, { read, at: Date.now() })
+    .then(outcome => {
+      if (!outcome.ok) return outcome.code === 404 ? false : null
+      const status = pluginStatus(outcome.result)
+      return status.state === 'reported' ? serves(status, [VIDEO_AUDIO_CAPABILITY]) : null
+    })
+    .catch(() => null)
+  const entry = { read, at: Date.now() }
+  farVideoAudio.set(url, entry)
+  void read.then(answer => {
+    if (answer === null && farVideoAudio.get(url) === entry) farVideoAudio.delete(url)
+  })
   return read
 }
 
@@ -309,7 +323,10 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
   const [saved, setSaved] = useState<ArtifactItem[] | null | { error: string }>(null)
   // Videos and Audios are the host's own kind groups, so the chips wait for
   // the plugin to report them: this host's, and every live one in the group.
-  const [ownVideoAudio, setOwnVideoAudio] = useState(false)
+  // This host's answer is kept with the profile it was asked for, so a switch
+  // hides the chips until the new profile answers (desktop#1419).
+  const [ownVideoAudioOf, setOwnVideoAudioOf] = useState<{ profile: string | undefined; on: boolean } | null>(null)
+  const ownVideoAudio = !!ownVideoAudioOf && ownVideoAudioOf.profile === profile && ownVideoAudioOf.on
   const [farVideoAudioOn, setFarVideoAudioOn] = useState<Record<string, boolean>>({})
   // The other stores' saved sets, by profile: one that couldn't be read keeps what it read last, or lists none.
   const [otherPins, setOtherPins] = useState<Record<string, ArtifactItem[]>>({})
@@ -364,7 +381,7 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
           timer = window.setTimeout(() => ask(attempt + 1), askAgainMs(attempt))
           return
         }
-        setOwnVideoAudio(serves(status, [VIDEO_AUDIO_CAPABILITY]))
+        setOwnVideoAudioOf({ profile, on: serves(status, [VIDEO_AUDIO_CAPABILITY]) })
       })
     ask(0)
     return () => {
@@ -374,7 +391,8 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
   }, [profile, gateway, reload])
 
   // The other combined hosts', each asked once and kept by value. A host that
-  // left the group takes its answer with it.
+  // left the group takes its answer with it; one that couldn't tell is asked
+  // again, and Refresh asks every host whose answer isn't kept.
   useEffect(() => {
     const urls = live ? live.split('\n') : []
     setFarVideoAudioOn(current => {
@@ -383,15 +401,22 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
     })
     if (!urls.length) return
     let alive = true
-    for (const url of urls) {
+    const timers: number[] = []
+    const ask = (url: string, attempt: number) =>
       void hostListsVideoAndAudio(url).then(splits => {
-        if (alive) setFarVideoAudioOn(current => (current[url] === splits ? current : { ...current, [url]: splits }))
+        if (!alive) return
+        if (splits === null) {
+          timers.push(window.setTimeout(() => ask(url, attempt + 1), askAgainMs(attempt)))
+          return
+        }
+        setFarVideoAudioOn(current => (current[url] === splits ? current : { ...current, [url]: splits }))
       })
-    }
+    for (const url of urls) ask(url, 0)
     return () => {
       alive = false
+      for (const timer of timers) window.clearTimeout(timer)
     }
-  }, [live])
+  }, [live, reload])
 
   const splitHosts = live ? live.split('\n').every(url => farVideoAudioOn[url] === true) : true
   const filters = filtersFor(ownVideoAudio && splitHosts)

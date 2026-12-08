@@ -1379,10 +1379,11 @@ export function ChatList({
                   role="menuitem"
                   onClick={() => {
                     const row = menu.row as OtherChatRow
+                    const scope = searchScope
                     setMenu(null)
                     void onPinOther(row).then(
                       ok => {
-                        if (ok && row.pinned) latest.current.dropPin(row)
+                        if (ok && row.pinned && latest.current.searchScope === scope) latest.current.dropPin(row)
                       },
                       () => undefined
                     )

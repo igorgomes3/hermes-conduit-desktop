@@ -24,6 +24,8 @@ export interface Board {
   markdown?: string
   /** The id its answer's `::conduit-board{id="cb-…"}` line names: a reply that writes the line draws the board there. */
   line?: string
+  /** Each shown card's live name, by its place among the cards shown (null for a card without one), when any has one. */
+  live?: (string | null)[]
 }
 
 /** A board a reply draws where its line is, and the `conduit_show` row it came from. */
@@ -171,7 +173,57 @@ export function boardFrom(name: string, result: unknown, args: unknown): Board |
   const drawable = cards.length === raw.length && cards.every(drawnCard)
   if (!drawable && !markdown) return null
   const line = typeof answer.directive === 'string' ? /^::conduit-board\{\s*id="(cb-[0-9a-f]{12})"\s*\}$/.exec(answer.directive.trim())?.[1] : undefined
-  return { cards: drawable ? cards : [], tabs: answer.layout === 'tabs' && cards.length > 1, next, markdown, ...(line ? { line } : {}) }
+  const live = cards.map(card => (typeof card.live === 'string' && card.live ? card.live : null))
+  return {
+    cards: drawable ? cards : [],
+    tabs: answer.layout === 'tabs' && cards.length > 1,
+    next,
+    markdown,
+    ...(line ? { line } : {}),
+    ...(live.some(Boolean) ? { live } : {})
+  }
+}
+
+/**
+ * The chat's rows with each live card drawn only at the last row that showed
+ * its name, after the phone's RichCard.current (desktop#1405): a card shown
+ * again under a `live` name brings the earlier one up to date, so the earlier
+ * board leaves it out. A board left with nothing draws nothing; a board shown
+ * as its Markdown is never cut, so it stays unless every card in it was
+ * brought up to date. The same array when no live name was shown twice.
+ */
+export function withCurrentLiveCards<T extends { kind: string; key: string; board?: Board }>(items: readonly T[]): readonly T[] {
+  const latest = new Map<string, string>()
+  let repeated = false
+  for (const item of items) {
+    if (item.kind !== 'tool' || !item.board?.live) continue
+    for (const name of item.board.live) {
+      if (!name) continue
+      if (latest.has(name) && latest.get(name) !== item.key) repeated = true
+      latest.set(name, item.key)
+    }
+  }
+  if (!repeated) return items
+  const stale = (name: string | null, key: string) => !!name && latest.get(name) !== key
+  return items.map(item => {
+    const board = item.kind === 'tool' ? item.board : undefined
+    if (!board?.live || !board.live.some(name => stale(name, item.key))) return item
+    if (!board.cards.length) return board.live.every(name => stale(name, item.key)) ? { ...item, board: { ...board, markdown: undefined, next: [] } } : item
+    const cards = board.cards.filter((_, index) => !stale(board.live![index] ?? null, item.key))
+    const live = board.live.filter(name => !stale(name, item.key))
+    return {
+      ...item,
+      // A board left with no cards draws nothing: its Markdown was the whole board's, the stale cards' too.
+      board: {
+        ...board,
+        cards,
+        tabs: board.tabs && cards.length > 1,
+        next: cards.length ? board.next : [],
+        markdown: cards.length ? board.markdown : undefined,
+        ...(live.some(Boolean) ? { live } : { live: undefined })
+      }
+    }
+  })
 }
 
 // Readers for a card's parts: the plugin normalized them, so these only keep the shape safe.

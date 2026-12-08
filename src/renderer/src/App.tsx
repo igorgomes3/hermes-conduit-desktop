@@ -106,6 +106,7 @@ import { Spinner } from './components/Spinner'
 import { forgetHostCaches } from './state/hostCaches'
 import { keepTabs, launchPage, syncedTabs, type LaunchPage } from './state/launchTab'
 import { dropFromSavedOrder, PREFS_PATH } from './state/pinnedOrder'
+import { useKeptBeside } from './state/useKeptBeside'
 import { useFollowUps, usePredictions } from './state/usePredictions'
 import { SummaryHost } from './state/useStepSummaries'
 import { chatDraft, claimedDraftKey, composerDrafts } from './state/composerDrafts'
@@ -117,7 +118,7 @@ import { forgetAvatars, setAvatarHost, useBots } from './state/useBots'
 import { mentionCandidates, withMentionNote, withoutMentionNote } from './state/botMentions'
 import { disbandWarning, type Room } from './state/groups'
 import { readRoomChatsKept, useRooms } from './state/useGroups'
-import { useChat } from './state/useChat'
+import { sessionCreate, useChat } from './state/useChat'
 import { useChatList } from './state/useChatList'
 import { askedInChat, chatIdsOf, opensWork, profileWaits, rowCards, unmatchedWaiting, type WaitingRow } from './state/needsYou'
 import { useRequests, useWaiting } from './state/useNeedsYou'
@@ -255,7 +256,7 @@ import { CallChatBridge, type CallChatData, type CallChatTarget } from './compon
 import { screenKey } from '@shared/screenWindows'
 import { useWork, useWorkSessions, type BotWork } from './state/useWork'
 import { shownTitle, type WorkItem } from './state/work'
-import { landsWithBots, opensInWorkPanel } from './state/workLinks'
+import { landsWithBots, openWorkLink } from './state/workLinks'
 import { HermesCallSettings } from './components/HermesCallSettings'
 import { WakePhraseSettings } from './components/WakePhraseSettings'
 import { IncomingCall } from './components/IncomingCall'
@@ -1374,7 +1375,6 @@ function Shell({
   const [workOpen, setWorkOpen] = useState(false)
   // A workstream opened from its Bot Chat's Work panel shows live in the panel's place, the Bot Chat
   // staying open beside it (issue 3771, the phone's mockup A); Back goes back to the list.
-  const [workBeside, setWorkBeside] = useState<BesideChat | null>(null)
   const openBotChat = selected.id ? roster.bots?.find(bot => bot.botChatId === selected.id) : undefined
   // The bots sidebar shows while the chat on screen is a bot's: its Bot Chat (or a new one) or one of its workstreams.
   // The workstream check rests on the cross-bot work read (useWorkSessions), which can lag a just-started
@@ -1438,22 +1438,8 @@ function Shell({
   const controlPulse = turnsDone + outputs
   const workBot = roster.bots?.find(bot => bot.name === (selected.profile ?? 'default'))
   const workBesideFace = useReplyFace(workBot)
-  // The workstream open in a Bot Chat's Work panel is that Bot Chat's (Eric, 2026-12-05): moving to another bot, another
-  // tab or closing the panel keeps it, and coming back finds it open, until Back or Open Chat. Kept for this session.
-  const besideByChat = useRef(new Map<string, BesideChat>())
-  const besideKey = status.url && selected.id ? `${status.url}\n${selected.id}` : null
-  useLayoutEffect(() => {
-    setWorkBeside(besideKey ? (besideByChat.current.get(besideKey) ?? null) : null)
-  }, [besideKey])
-  const keepWorkBeside = useCallback(
-    (next: BesideChat | null) => {
-      setWorkBeside(next)
-      if (!besideKey) return
-      if (next) besideByChat.current.set(besideKey, next)
-      else besideByChat.current.delete(besideKey)
-    },
-    [besideKey]
-  )
+  // The workstream open in a Bot Chat's Work panel is that Bot Chat's, kept per dashboard and chat (useKeptBeside).
+  const [workBeside, keepWorkBeside] = useKeptBeside<BesideChat>(status.url, selected.id)
   // The bot's browser: its own tabs and sign-ins, per dashboard and profile, the same in every chat with it.
   const browserBot = useMemo(
     () => (section === 'chats' && status.url ? { host: status.url, profile: selected.profile ?? 'default', botName: workBot?.title ?? 'Hermes' } : null),
@@ -1471,6 +1457,10 @@ function Shell({
   const listRows = list.rows
   const workResolved = work.resolved
   const readResolvedWork = work.readResolved
+  const reloadWork = work.reload
+  // The chat on screen, by dashboard and id, for a work link's read that lands after it changed.
+  const shownChatRef = useRef('')
+  shownChatRef.current = `${status.url ?? ''}\n${selected.id ?? ''}\n${selected.profile ?? ''}`
   const inBotChat = !!openBotChat || selected.botChat === true
   // A Bot Chat names resolved work too: its Resolved page gives those refs their chats.
   useEffect(() => {
@@ -1492,17 +1482,29 @@ function Shell({
         const title = item ? shownTitle(item) : (row?.title ?? options?.title)
         // Beside its Bot Chat, a workstream link opens live in the right Work panel (as clicking it in the
         // Work list does), keeping the Bot Chat open beside it with Back to the work list.
-        if (opensInWorkPanel({ inBotChat, isWorkstream, sessionId, currentSessionId: selected.id, targetProfile, currentProfile: selected.profile })) {
-          keepWorkBeside({ id: sessionId, profile: selected.profile, title })
-          openTabRef.current('work')
-          return
-        }
-        // A workstream's chat lives with its bot: opening one from a reply's card or link keeps the bots
-        // beside it (the side panel's behavior), wherever the click came from — a workstream opened from an
-        // ordinary chat's reference doesn't land in the sessions list.
-        if (isWorkstream) setBotsSide(true)
-        setSelected({ id: sessionId, profile: targetProfile, title })
-        setSection('chats')
+        const clickedIn = shownChatRef.current
+        openWorkLink({
+          inBotChat,
+          isWorkstream,
+          sessionId,
+          currentSessionId: selected.id,
+          targetProfile,
+          currentProfile: selected.profile,
+          reload: reloadWork,
+          stillShown: () => shownChatRef.current === clickedIn,
+          inPanel: () => {
+            keepWorkBeside({ id: sessionId, profile: selected.profile, title })
+            openTabRef.current('work')
+          },
+          elsewhere: workstream => {
+            // A workstream's chat lives with its bot: opening one from a reply's card or link keeps the bots
+            // beside it (the side panel's behavior), wherever the click came from — a workstream opened from an
+            // ordinary chat's reference doesn't land in the sessions list.
+            if (workstream) setBotsSide(true)
+            setSelected({ id: sessionId, profile: targetProfile, title })
+            setSection('chats')
+          }
+        })
       },
       item: workstream,
       missing: readResolvedWork,
@@ -1518,7 +1520,7 @@ function Shell({
       },
       readAhead: (sessionId, profile) => readChatAhead(sessionId, profile ?? selected.profile, statusHost)
     }
-  }, [workSnapshot, workResolved, readResolvedWork, listRows, inBotChat, selected.id, selected.profile, workSessions, statusHost, keepWorkBeside])
+  }, [workSnapshot, workResolved, readResolvedWork, reloadWork, listRows, inBotChat, selected.id, selected.profile, workSessions, statusHost, keepWorkBeside])
   // The bot's screen (Hermes' Bot Screen), offered only where the host can have one, as the phone checks.
   const screenProfile = selected.profile ?? 'default'
   // It opens in a window of its own, so the chat's text and tool output stay in view (Eric, 2026-11-21).
@@ -1963,6 +1965,23 @@ function Shell({
   const [pinReveal, setPinReveal] = useState<{ pin: PinnedReply; expires: number } | null>(null)
   // Bumped by a chat's own Delete, Rename, Archive and Move: an open project page reads its chats again (desktop#1172).
   const [projectsChanged, setProjectsChanged] = useState(0)
+  // The open project page reads again as another chat's turn ends too (desktop#1350): a chat started from it that's no
+  // longer on screen, or one running in its own window. The chat on screen already counts through turnsDone.
+  const onScreenLiveId = useRef<string | null>(null)
+  onScreenLiveId.current = chat.liveId ?? null
+  useEffect(() => {
+    if (!projectsOpen) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const off = window.conduit.onEvent(event => {
+      if (event.type !== 'message.complete' || !event.session_id || event.session_id === onScreenLiveId.current) return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => setProjectsChanged(n => n + 1), 800)
+    })
+    return () => {
+      off()
+      if (timer) clearTimeout(timer)
+    }
+  }, [projectsOpen])
   /** A row's Pin, Rename or Delete: shown at once, put back with the reason when Hermes refuses it. */
   const chatAction = useCallback(
     async (row: ChatRow, patch: { pinned?: boolean; title?: string } | null) => {
@@ -1983,6 +2002,8 @@ function Shell({
         await mutateSession(gateway.http, row.id, row.profile, patch)
         // And its category once Hermes has deleted it (issue 3658), from the list or the open chat's ⋯ menu.
         if (patch === null) forgetChatCategory(status.url ?? '', row, categoriesHttp)
+        // And its saved Pinned place, here and in the combined order (desktop#1438).
+        if (patch === null && row.pinned) dropFromSavedOrder(status.url ?? '', row, prefsHttp)
       } catch (e) {
         void tell(t('Couldn’t change “{title}”: {reason}', { title: row.title, reason: e instanceof Error ? e.message : String(e) }))
         list.refresh()
@@ -2004,6 +2025,8 @@ function Shell({
       await mutateSession(keptGateway(row.host).http, row.id, row.profile, { pinned: nextPinned })
     } catch (e) {
       void tell(t('Couldn’t change “{title}”: {reason}', { title: row.title, reason: e instanceof Error ? e.message : String(e) }))
+      // Put the row back now: the read below may fail too, and a poll is minutes away (desktop#1438).
+      patchKeptChat(row.host, row.id, { pinned: row.pinned })
       refreshKeptHostChats(row.host)
       return false
     }
@@ -2351,7 +2374,8 @@ function Shell({
           if (!result?.branched_session_id) throw new Error(t('The chat didn’t open. Try again.'))
           id = result.branched_session_id
         } else {
-          const made = await gateway.rpc<{ session_id?: string; stored_session_id?: string | null }>('session.create', {
+          // The parent's folder is the branch's own choice, as a new chat's is (desktop#1350).
+          const made = await sessionCreate((method, params) => gateway.rpc<{ session_id?: string; stored_session_id?: string | null }>(method, params), {
             cols: 96,
             source: 'desktop',
             // The stored chat: Hermes keeps the branch under it, and a runtime id names no stored row.
@@ -2359,7 +2383,7 @@ function Shell({
             title: branchTitle,
             messages: plan.messages,
             ...scoped,
-            ...(chat.cwd ? { cwd: chat.cwd } : {})
+            ...(chat.cwd ? { cwd: chat.cwd, cwd_explicit: true } : {})
           })
           if (!made?.session_id) throw new Error(t('The chat didn’t open. Try again.'))
           await gateway.rpc('session.title', { session_id: made.session_id, title: branchTitle, ...scoped }).catch(() => undefined)

@@ -310,7 +310,7 @@ function release(video: HTMLVideoElement) {
 /** Artifacts beside a chat, or every chat's on a page, after the phone's In This Chat sheet and Artifacts screen. */
 export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShowInFolder, onOpenChat, onClose, page, kept, dashboards, onOpenOtherChat, tabs, otherStores }: Props) {
   // The kind chips and Saved combine: Saved narrows the list to what's kept, the kind to its type.
-  const [filter, setFilter] = useState<ArtifactFilter>('all')
+  const [pickedFilter, setFilter] = useState<ArtifactFilter>('all')
   const [onlySaved, setOnlySaved] = useState(false)
   const [query, setQuery] = useState('')
   const [words, setWords] = useState('')
@@ -420,10 +420,12 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
 
   const splitHosts = live ? live.split('\n').every(url => farVideoAudioOn[url] === true) : true
   const filters = filtersFor(ownVideoAudio && splitHosts)
-  // A kind no live host serves goes back to All, so no hidden chip stays picked.
+  // A kind no live host serves reads as All at once, so no list asks for it, not even on the render a
+  // profile switch hides it in; the pick goes back to All too, so no hidden chip stays picked.
+  const filter: ArtifactFilter = filters.includes(pickedFilter) ? pickedFilter : 'all'
   useEffect(() => {
-    if (!filters.includes(filter)) setFilter('all')
-  }, [filters, filter])
+    if (!filters.includes(pickedFilter)) setFilter('all')
+  }, [filters, pickedFilter])
 
   // Every store's first page, then each pages on from its own cursor, merged newest first (the phone's ArtifactFeed).
   useEffect(() => {

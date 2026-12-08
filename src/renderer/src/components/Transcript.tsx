@@ -33,7 +33,7 @@ import { sentTime } from '../state/sentTime'
 import { replySelection } from '../state/replySelection'
 import { blockquote, copyableReply, excerpt, parseReplyEnvelope, sameQuotedText, type QuoteRequest } from '../state/quote'
 import { BoardFollowUps, BoardView } from './BoardView'
-import { placeBoards, sameBoards, type PlacedBoard } from '../state/boards'
+import { placeBoards, sameBoards, withCurrentLiveCards, type PlacedBoard } from '../state/boards'
 import { DEFAULT_DISPLAY, type ChatDisplay } from '../state/display'
 import { liveDoing, orbForDoing, orbForTool, toolItemTitle } from '../state/liveDoing'
 import { readAloud, stopReading, useReadingKey } from '../state/readAloud'
@@ -1314,7 +1314,9 @@ export function Transcript({
   // the first stored row's time, whether or not that row is drawn.
   const heldFrom = useMemo(() => (olderRows ? firstTime(state.items) : undefined), [olderRows, state.items])
   // A board its reply's line places is drawn there, and its own row draws nothing (phone issue 3215).
-  const placement = useMemo(() => placeBoards(state.items), [state.items])
+  // A live card shows only at the last board that showed its name (desktop#1405, as the phone).
+  const items = useMemo(() => withCurrentLiveCards(state.items), [state.items])
+  const placement = useMemo(() => placeBoards(items), [items])
   // Every picture in the chat, oldest first, read when one is clicked: the viewer pages them all (desktop#1161).
   const pictureItems = useRef(state.items)
   pictureItems.current = state.items
@@ -1325,7 +1327,7 @@ export function Transcript({
   const shown = useMemo(
     () =>
       withCalls(
-        state.items.filter(item =>
+        items.filter(item =>
           // A reply held back while it could still be a silence marker isn't drawn yet.
           item.kind === 'assistant'
             ? !!item.text.trim()
@@ -1333,6 +1335,8 @@ export function Transcript({
             ? showsThinking
             : item.kind === 'tool' && !item.board
               ? display.toolCards
+              : item.kind === 'tool' && item.board && !item.board.cards.length && !item.board.markdown && !item.board.next.length
+                ? false
               : item.kind === 'review'
                   ? display.showReviews
                   : true
@@ -1340,7 +1344,7 @@ export function Transcript({
         calls ?? [],
         heldFrom
       ),
-    [state.items, showsThinking, display.toolCards, display.showReviews, calls, heldFrom]
+    [items, showsThinking, display.toolCards, display.showReviews, calls, heldFrom]
   )
   // A placed board's row goes after the fold, so the steps either side of it stay the runs they were.
   const rows = useMemo(() => {

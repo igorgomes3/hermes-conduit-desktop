@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boardFrom, dialable, mailtoLink, people, placeBoards, sameBoards, share, smsLink, textRecipient } from '../src/renderer/src/state/boards'
+import { boardFrom, dialable, mailtoLink, people, placeBoards, sameBoards, share, smsLink, textRecipient, withCurrentLiveCards, type Board } from '../src/renderer/src/state/boards'
 import { namingFiles, splitReply, withoutBoardLines } from '../src/renderer/src/state/media'
 import { copyableReply, sameQuotedText } from '../src/renderer/src/state/quote'
 import { addPendingUser, applyEvent, emptyTranscript } from '../src/renderer/src/state/transcript'
@@ -248,5 +248,54 @@ describe('boards', () => {
     expect(sameBoards(one, two)).toBe(true)
     expect(sameBoards(one, undefined)).toBe(false)
     expect(sameBoards(undefined, undefined)).toBe(true)
+  })
+})
+
+describe('a card shown again under a live name (desktop#1405)', () => {
+  const status = (value: string) => ({ type: 'status', title: 'Deploy', live: 'deploy', items: [{ label: 'State', value }] })
+  const shown = (key: string, cards: object[], extra: object = {}) => ({
+    kind: 'tool' as const,
+    key,
+    board: boardFrom('conduit_show', { ok: true, cards, next: ['More'], ...extra }, {})!
+  })
+
+  it('reads each card’s live name', () => {
+    expect(shown('t1', [stats, status('Building')]).board.live).toEqual([null, 'deploy'])
+    expect(shown('t1', [stats]).board.live).toBeUndefined()
+  })
+
+  it('draws the live card only at the last board that showed its name, keeping the earlier board’s other cards', () => {
+    const items: { kind: string; key: string; board?: Board }[] = [shown('t1', [stats, status('Building')]), { kind: 'assistant', key: 'a1' }, shown('t2', [status('Done')])]
+    const current = withCurrentLiveCards(items)
+    expect(current[0]!.board!.cards).toEqual([stats])
+    expect(current[0]!.board!.live).toBeUndefined()
+    expect(current[1]).toBe(items[1])
+    expect(current[2]).toBe(items[2])
+  })
+
+  it('leaves an earlier board with nothing when every card was brought up to date, its follow-ups with it', () => {
+    const items = [shown('t1', [status('Building')]), shown('t2', [status('Done')])]
+    const [first] = withCurrentLiveCards(items)
+    expect(first!.board).toMatchObject({ cards: [], next: [], markdown: undefined })
+  })
+
+  it('draws nothing, not its old Markdown, for a drawable board whose every card was brought up to date', () => {
+    const withMarkdown = shown('t1', [status('Building')], { markdown: '**Deploy** Building' })
+    expect(withMarkdown.board.cards).toHaveLength(1)
+    const [first] = withCurrentLiveCards([withMarkdown, shown('t2', [status('Done')])])
+    expect(first!.board).toMatchObject({ cards: [], next: [], markdown: undefined })
+  })
+
+  it('never cuts a board shown as its Markdown, and lets it go only when every card in it is stale', () => {
+    const md = (key: string, cards: object[]) => shown(key, cards, { markdown: '**Deploy**' })
+    const mixed = withCurrentLiveCards([md('t1', [map, status('Building')]), shown('t2', [status('Done')])])
+    expect(mixed[0]!.board).toMatchObject({ cards: [], markdown: '**Deploy**' })
+    const whole = withCurrentLiveCards([md('t1', [{ ...map, live: 'deploy' }]), shown('t2', [status('Done')])])
+    expect(whole[0]!.board).toMatchObject({ cards: [], markdown: undefined, next: [] })
+  })
+
+  it('returns the rows as they were when no live name was shown twice', () => {
+    const items = [shown('t1', [status('Building')]), shown('t2', [stats])]
+    expect(withCurrentLiveCards(items)).toBe(items)
   })
 })

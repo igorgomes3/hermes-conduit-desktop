@@ -1151,9 +1151,15 @@ describe('the Artifacts page: Videos and Audios wait for the host groups', () =>
     render('first')
     await settle()
     expect(chips(host)).toEqual(['All', 'Images', 'Videos', 'Audios', 'Pages', 'Files', 'Links'])
+    const videos = [...host.querySelectorAll<HTMLButtonElement>('.artifact-chips button')].find(button => button.textContent === 'Videos')!
+    act(() => videos.click())
+    await settle()
 
+    http.mockClear()
     render('second')
     await settle()
+    // Not even the render the switch hides the chips in asks the new profile for videos.
+    expect(http.mock.calls.map(c => String(c[1])).filter(path => path.includes('profile=second') && /kind=(videos|audios)/.test(path))).toEqual([])
     expect(chips(host)).toEqual(['All', 'Images', 'Pages', 'Files', 'Links'])
     await act(async () => answerSecond(caps(['artifacts'])))
     await settle()

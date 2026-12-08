@@ -52,6 +52,7 @@ import { ConnectionActionsContext } from './ConnectionCardView'
 import { useReplyFace } from './BotsHome'
 import { AskedQuestionBar, WorkPanel } from './WorkPanel'
 import { BesideChatPane, type BesideChat } from './BesideChat'
+import { useKeptBeside } from '../state/useKeptBeside'
 import { useChatCall } from './ChatCall'
 import { ChatHeader } from './ChatHeader'
 import { Icon } from './icons'
@@ -68,7 +69,7 @@ import { browserHeaderButton, useBrowserOpens } from '../state/browserButton'
 import { BROWSER_COLUMN, askedDraft, browserBounds, shownBrowserWidth, useChatBrowser } from '../state/sharedBrowser'
 import { FileLinks } from './Markdown'
 import { WorkLinks, type WorkLinkActions } from './WorkLinkCard'
-import { opensInWorkPanel } from '../state/workLinks'
+import { openWorkLink } from '../state/workLinks'
 import { readChatAhead } from '../state/readAhead'
 import { revealMessage } from './Transcript'
 import { useWork } from '../state/useWork'
@@ -368,21 +369,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
   const workHere = botChat || !!workItem
   // A workstream opened from its Bot Chat's Work panel or a reply's link shows live in the panel's place,
   // keeping the Bot Chat open beside it with Back to the list (kept per chat for this session, as in App.tsx).
-  const [workBeside, setWorkBeside] = useState<BesideChat | null>(null)
-  const besideByChat = useRef(new Map<string, BesideChat>())
-  const besideKey = host && chatId ? `${host}\n${chatId}` : null
-  useLayoutEffect(() => {
-    setWorkBeside(besideKey ? (besideByChat.current.get(besideKey) ?? null) : null)
-  }, [besideKey])
-  const keepWorkBeside = useCallback(
-    (next: BesideChat | null) => {
-      setWorkBeside(next)
-      if (!besideKey) return
-      if (next) besideByChat.current.set(besideKey, next)
-      else besideByChat.current.delete(besideKey)
-    },
-    [besideKey]
-  )
+  const [workBeside, keepWorkBeside] = useKeptBeside<BesideChat>(host, chatId)
   // The bot's browser (Eric, 2026-11-29): its own tabs and sign-ins, per dashboard and profile, the same in every chat with it.
   const browserBot = useMemo(() => (host ? { host, profile: profile ?? 'default', botName: botTitle } : null), [host, profile, botTitle])
   const panelTabs: PanelTab[] = [
@@ -575,6 +562,10 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
   // A reply's links to its work and to other chats: a card or a link opens the chat, as in the main window.
   const workSnapshot = work.snapshot
   const workResolved = work.resolved
+  const reloadWork = work.reload
+  // The chat this window shows, for a work link's read that lands after it changed.
+  const shownChatRef = useRef('')
+  shownChatRef.current = `${host ?? ''}\n${chatId ?? ''}\n${profile ?? ''}`
   const workLinkActions = useMemo<WorkLinkActions>(() => {
     // The open list first, then the Resolved page, as the phone's cards read them.
     const known = [...(workSnapshot?.items ?? []), ...(workResolved ?? [])]
@@ -586,13 +577,23 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
         const targetProfile = linkProfile ?? profile
         const isWorkstream = options?.workstream === true || item?.kind === 'workstream' || !!workSnapshot?.sessionIds.includes(sessionId)
         const title = item ? shownTitle(item) : options?.title
-        if (opensInWorkPanel({ inBotChat: botChat, isWorkstream, sessionId, currentSessionId: chatId, targetProfile, currentProfile: profile })) {
-          keepWorkBeside({ id: sessionId, profile, title })
-          openTab('work')
-          return
-        }
-        // A workstream says so: the main window's own read of every bot's work can trail one just started.
-        openOther(sessionId, title, { profile: targetProfile, workstream: isWorkstream })
+        const clickedIn = shownChatRef.current
+        openWorkLink({
+          inBotChat: botChat,
+          isWorkstream,
+          sessionId,
+          currentSessionId: chatId,
+          targetProfile,
+          currentProfile: profile,
+          reload: reloadWork,
+          stillShown: () => shownChatRef.current === clickedIn,
+          inPanel: () => {
+            keepWorkBeside({ id: sessionId, profile, title })
+            openTab('work')
+          },
+          // A workstream says so: the main window's own read of every bot's work can trail one just started.
+          elsewhere: workstream => openOther(sessionId, title, { profile: targetProfile, workstream })
+        })
       },
       item: workstream,
       missing: readResolvedWork,
@@ -608,7 +609,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
       },
       readAhead: (sessionId, linkProfile) => readChatAhead(sessionId, linkProfile ?? profile, host)
     }
-  }, [workSnapshot, workResolved, readResolvedWork, botChat, chatId, profile, host, keepWorkBeside, openTab, openOther])
+  }, [workSnapshot, workResolved, readResolvedWork, reloadWork, botChat, chatId, profile, host, keepWorkBeside, openTab, openOther])
 
   /**
    * This window's own notifications: a reply finished or a question waiting

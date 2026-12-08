@@ -118,6 +118,31 @@ export function moved<T>(list: T[], from: number, to: number): T[] {
   return next
 }
 
+/**
+ * The combined order after the unified section became `section` (its
+ * `combinedMixedKey`s, top first). A `(host, profile)` the section doesn't
+ * show (a host offline or not read yet, a profile left out of All) keeps its
+ * saved places: each of its keys stays after the shown key it followed, so it
+ * lands back where it was when it returns (desktop#1438).
+ */
+export function mergedCombinedOrder(saved: readonly string[], section: readonly string[]): string[] {
+  const slotOfKey = (key: string) => key.slice(0, key.lastIndexOf('\u001f'))
+  const shownSlots = new Set(section.map(slotOfKey))
+  const shownKeys = new Set(section)
+  const leading: string[] = []
+  const after = new Map<string, string[]>()
+  let anchor: string | null = null
+  for (const key of saved) {
+    if (shownSlots.has(slotOfKey(key))) {
+      if (shownKeys.has(key)) anchor = key
+      continue
+    }
+    if (anchor === null) leading.push(key)
+    else after.set(anchor, [...(after.get(anchor) ?? []), key])
+  }
+  return [...leading, ...section.flatMap(key => [key, ...(after.get(key) ?? [])])]
+}
+
 /** The orders after the section became `section`: each profile it shows takes its rows' order, and a mixed section its places too. */
 export function ordered(orders: PinnedOrders, section: ChatRow[]): PinnedOrders {
   const byProfile = { ...orders.byProfile }
@@ -566,16 +591,20 @@ export function usePinnedOrder(
         if (!targetHttp) continue
         const changedProfiles = [...new Set(hostRows.map(profileOf))].filter(p => !sameIds(prev.byProfile[p], next.byProfile[p]))
         // When reordering a single host's own section (e.g. first reorder of an unordered profile), always sync its listed profiles.
-        const toSend = hostsInSection.length === 1 ? [...new Set(hostRows.map(profileOf))] : changedProfiles
+        // A profile that already has a saved order and didn't change isn't sent again (desktop#1438).
+        const toSend =
+          hostsInSection.length === 1
+            ? [...new Set(hostRows.map(profileOf))].filter(p => changedProfiles.includes(p) || !(prev.byProfile[p] ?? []).length)
+            : changedProfiles
         for (const profile of toSend) sendOrder(targetHttp, nameOf(targetHost, profile), next.byProfile[profile])
       }
       if (combinedSection && (hostsInSection.length > 1 || combinedOrder.length > 0)) {
-        const nextCombined = section.map(r => combinedMixedKey(r, host))
+        const nextCombined = mergedCombinedOrder(combinedOrder, section.map(r => combinedMixedKey(r, host)))
         setCombinedOrder(nextCombined)
         saveCombinedOrder(nextCombined)
       }
     },
-    [orders, otherOrders, combinedOrder.length, host, httpFor]
+    [orders, otherOrders, combinedOrder, host, httpFor]
   )
   /** An unpinned chat leaves the order, so pinning it again puts it on top. */
   const drop = useCallback(

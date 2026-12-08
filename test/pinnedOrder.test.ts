@@ -13,6 +13,7 @@ import {
   hostOrder,
   loadCombinedOrder,
   loadOrders,
+  mergedCombinedOrder,
   moved,
   ordered,
   pinIdOf,
@@ -216,5 +217,42 @@ describe('combined dashboards pinned chats order (issue 1427)', () => {
     })
     expect(loadCombinedOrder()).toEqual([])
     solo.unmount()
+  })
+  it('keeps an absent host’s places when the unified section is reordered without it (desktop#1438)', async () => {
+    const a1 = row('a1')
+    const a2 = row('a2')
+    const b1Key = `${hostB}\u001fmira\u001fb1`
+    const b2Key = `${hostB}\u001fmira\u001fb2`
+    // Host B is offline: its chats aren't in the section, but its saved places are.
+    saveCombinedOrder([b1Key, combinedMixedKey(a1, hostA), b2Key, combinedMixedKey(a2, hostA)])
+    const localHttp = vi.fn(async (_method: 'GET' | 'PUT', _path: string, _body?: unknown) => ({ values: {} }))
+    const otherHttp = vi.fn(async () => ({ values: {} }))
+    const hook = renderHook(() => usePinnedOrder(hostA, [a1, a2], localHttp, [], otherHttp, true), undefined)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    act(() => hook.result().reorder([a2, a1], true))
+    expect(loadCombinedOrder()).toEqual([b1Key, combinedMixedKey(a2, hostA), combinedMixedKey(a1, hostA), b2Key])
+    hook.unmount()
+  })
+
+  it('merges a reordered section into the saved order, keeping each absent key after the key it followed', () => {
+    const k = (host: string, id: string) => `${host}\u001fdefault\u001f${id}`
+    expect(mergedCombinedOrder([], [k('A', '1'), k('A', '2')])).toEqual([k('A', '1'), k('A', '2')])
+    expect(mergedCombinedOrder([k('B', 'x'), k('A', '1'), k('A', 'gone'), k('B', 'y'), k('A', '2')], [k('A', '2'), k('A', 'new'), k('A', '1')])).toEqual([
+      k('B', 'x'),
+      k('A', '2'),
+      k('A', 'new'),
+      k('A', '1'),
+      k('B', 'y')
+    ])
+    // A profile left out of All on a shown host keeps its places the same way.
+    const kp = (profile: string, id: string) => `A\u001f${profile}\u001f${id}`
+    expect(mergedCombinedOrder([kp('mira', 'x'), kp('default', '1'), kp('mira', 'y'), kp('default', '2')], [kp('default', '2'), kp('default', '1')])).toEqual([
+      kp('mira', 'x'),
+      kp('default', '2'),
+      kp('default', '1'),
+      kp('mira', 'y')
+    ])
   })
 })

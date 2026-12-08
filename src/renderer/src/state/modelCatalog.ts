@@ -11,7 +11,8 @@
  * provider's live list first. Only the last read asked lands.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { gateway, GatewayError, keptGateway } from '../gateway'
+import { gateway, keptGateway } from '../gateway'
+import { refusesUnknownParam } from './unknownParam'
 import type { ModelProviderRow } from './models'
 
 export const READ_AGAIN_MS = 4000
@@ -55,11 +56,7 @@ export const catalogKey = (params: Record<string, unknown>) =>
   )
 
 /** A Hermes that doesn't know `refresh` refuses the param; it answers from its cache instead. */
-export function refusesRefresh(error: unknown): boolean {
-  if (!(error instanceof GatewayError)) return false
-  const text = error.message.toLowerCase()
-  return (error.code === 4001 || error.code === 4000 || error.reason === 'invalid_params') && text.includes('refresh')
-}
+export const refusesRefresh = (error: unknown): boolean => refusesUnknownParam(error, 'refresh')
 
 /** What the picker says under its models, or null for nothing. */
 export function catalogNote(catalog: Pick<ModelCatalog, 'providers' | 'answered' | 'failed' | 'loading'>): 'failed' | 'empty' | 'loading' | null {

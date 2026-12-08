@@ -81,6 +81,7 @@ import { isResumeTooLong, LONG_CHAT_PAGE, LONG_CHAT_PAGES, mergedOlderAt, newest
 import { knownChatLength, noteChatLength } from './chatLength'
 import { sendIntoRunningTurn } from './busyMode'
 import { turnControl } from './turnControl'
+import { refusesUnknownParam } from './unknownParam'
 import {
   CATCH_UP_FOCUS_MS,
   CATCH_UP_RELOAD_MS,
@@ -123,11 +124,21 @@ type Action =
   | { type: 'fromElsewhere'; item: UserItem; tip: number | null }
 
 /** A Hermes predating `cwd_explicit` refuses the unknown key on `session.create`. */
-export function refusesCwdExplicit(error: unknown): boolean {
-  const text = `${error instanceof Error ? error.message : String(error)} ${error instanceof GatewayError ? (error.detail ?? '') : ''}`.toLowerCase()
-  if (!text.includes('cwd_explicit')) return false
-  if (error instanceof GatewayError) return error.code === 4000 || error.code === 4001 || error.reason === 'invalid_params'
-  return text.includes('invalid params') || text.includes('invalid_params') || text.includes('extra inputs')
+export const refusesCwdExplicit = (error: unknown): boolean => refusesUnknownParam(error, 'cwd_explicit')
+
+/**
+ * `session.create`, resent once without `cwd_explicit` to a Hermes that
+ * predates the key and refuses it at admission (it always honored a client's
+ * `cwd`). A new chat and a branch both go through here (desktop#1350).
+ */
+export async function sessionCreate<T>(rpc: (method: string, params: Record<string, unknown>) => Promise<T>, params: Record<string, unknown>): Promise<T> {
+  try {
+    return await rpc('session.create', params)
+  } catch (e) {
+    if (!params.cwd_explicit || !refusesCwdExplicit(e)) throw e
+    const { cwd_explicit: _, ...older } = params
+    return rpc('session.create', older)
+  }
 }
 
 /** The boards and tool details a chat's history showed: session.resume leaves the tool answers out, its REST transcript has them. */
@@ -948,16 +959,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     if (draft.speed !== undefined) params.service_tier = draft.speed === 'normal' ? '' : draft.speed === 'fast' ? 'priority' : 'ultrafast'
     if (draft.yolo !== undefined && sessionAuthority) params.yolo = draft.yolo
     const opening = request.current
-    let made: CreateResult
-    try {
-      made = await gateway.rpc<CreateResult>('session.create', params)
-    } catch (e) {
-      // A Hermes predating `cwd_explicit` refuses the unknown key at admission
-      // (and always honored client `cwd`): resend once without it.
-      if (!params.cwd_explicit || !refusesCwdExplicit(e)) throw e
-      delete params.cwd_explicit
-      made = await gateway.rpc<CreateResult>('session.create', params)
-    }
+    const made = await sessionCreate<CreateResult>((method, sent) => gateway.rpc<CreateResult>(method, sent), params)
     // Another chat opened meanwhile: this chat isn't on screen any more, so nothing goes in it.
     if (request.current !== opening) throw new ChatMovedOn()
     draftOverrides.current = {}

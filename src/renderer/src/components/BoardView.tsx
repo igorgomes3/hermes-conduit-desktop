@@ -14,6 +14,8 @@ import { Markdown } from './Markdown'
 export const BoardView = memo(function BoardView({ board, onFollowUp }: { board: Board; onFollowUp?: (text: string) => void }) {
   const [tab, setTab] = useState(0)
   const shown = board.tabs ? [board.cards[Math.min(tab, board.cards.length - 1)]!] : board.cards
+  // Every card was brought up to date by a later board under its live name (withCurrentLiveCards).
+  if (!board.cards.length && !board.markdown && !board.next.length) return null
   return (
     <div className="shown">
       {board.cards.length ? (

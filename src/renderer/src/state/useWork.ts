@@ -14,18 +14,21 @@ export function useWork(profile: string | undefined, connected: boolean, live: b
   const generation = useRef(0)
   const bot = profile ?? 'default'
 
-  const load = useCallback(async () => {
+  /** Reads the work again; answers what it read, or null when it read nothing current (a failure, or another bot since). */
+  const load = useCallback(async (): Promise<WorkSnapshot | null> => {
     const mine = generation.current
     try {
       const answer = parseWork(await gateway.http('GET', workPath(WORK, bot)))
-      if (generation.current !== mine) return
+      if (generation.current !== mine) return null
       setSnapshot(answer)
       setError(null)
+      return answer
     } catch (e) {
-      if (generation.current !== mine) return
+      if (generation.current !== mine) return null
       // An older plugin, or none: no Work panel, rather than an error.
       if ((e as { code?: unknown }).code === 404) setSnapshot(null)
       else setError(e instanceof Error ? e.message : String(e))
+      return null
     }
   }, [bot])
 

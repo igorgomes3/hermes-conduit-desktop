@@ -16,8 +16,8 @@
  * the tool's answer; one whose feature it leaves out the host drops, and
  * Hermes gives it in the reply. It leaves out "show-cards" (no call screen
  * here), "review-cards" (no marks come back), "room-boards" and the
- * phone's text drafts. A live name replaces no earlier board here: the
- * later one shows under its own reply.
+ * phone's text drafts. A card shown again under a live name replaces the
+ * earlier one, as on the phone (`withCurrentLiveCards`, desktop#1405).
  */
 
 import { t } from '../../../shared/i18n'

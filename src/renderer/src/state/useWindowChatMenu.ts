@@ -127,6 +127,8 @@ export function useWindowChatMenu({ id, profile, title, lineageRoot, host, conne
         savePins(host, withoutChat(loadPins(host), profile, id))
         // Its category too (issue 3658); the main window hears the change.
         forgetChatCategory(host, row, gateway.http)
+        // And its saved Pinned place, here and in the combined order; nothing when it held none (desktop#1438).
+        dropFromSavedOrder(host, row, gateway.http)
         window.close()
       } catch (e) {
         failed(e)

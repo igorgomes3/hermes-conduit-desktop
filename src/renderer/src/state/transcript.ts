@@ -662,6 +662,14 @@ export function fromHistory(rows: HistoryRow[]): TranscriptItem[] {
   return items
 }
 
+/** How long a call ran by this clock, for one that ends with no duration of Hermes' own (a stop, an older host). */
+function ranFor(item: ToolItem): number | undefined {
+  if (item.at == null) return undefined
+  const seconds = (Date.now() - item.at) / 1000
+  // Under a second the card never counted, so there is no count to land.
+  return seconds >= 1 ? seconds : undefined
+}
+
 /** Stops whatever is still streaming: a tool line or the turn's end comes next. */
 function seal(items: TranscriptItem[]): TranscriptItem[] {
   let changed = false
@@ -851,7 +859,8 @@ export function applyEvent(state: TranscriptState, event: { type: string; payloa
               board: boardFrom(item.name, payload.result, payload.args) ?? item.board,
               args: toolDetail(payload.args) ?? item.args,
               result: toolDetail(payload.result) ?? item.result,
-              durationS: typeof payload.duration_s === 'number' ? payload.duration_s : item.durationS
+              // No duration from Hermes: the time it ran here, so the card's count lands on a time instead of vanishing.
+              durationS: typeof payload.duration_s === 'number' ? payload.duration_s : (item.durationS ?? ranFor(item))
             }
           : item
       )
@@ -889,7 +898,7 @@ export function applyEvent(state: TranscriptState, event: { type: string; payloa
         if (at > lastUser && at >= (state.turnFrom ?? 0) && last?.kind === 'assistant' && !last.rowId) items = items.map((item, i) => (i === at ? { ...last, rowId: finalRow } : item))
       }
       // Tools the turn ended without finishing (a stop) aren't running any more.
-      items = items.map(item => (item.kind === 'tool' && item.status === 'running' ? { ...item, status: 'done' as const } : item))
+      items = items.map(item => (item.kind === 'tool' && item.status === 'running' ? { ...item, status: 'done' as const, durationS: item.durationS ?? ranFor(item) } : item))
       const status = str(payload.status)
       if (status === 'error') {
         const error = str(payload.error) ?? str(payload.failure_reason) ?? t('The turn failed.')
@@ -953,7 +962,7 @@ export function applyEvent(state: TranscriptState, event: { type: string; payloa
         status: undefined,
         turnAt: undefined,
         newestUndrawn: stopped ? (drew ? undefined : true) : state.newestUndrawn,
-        items: items.map(item => (item.kind === 'tool' && item.status === 'running' ? { ...item, status: 'done' as const } : item))
+        items: items.map(item => (item.kind === 'tool' && item.status === 'running' ? { ...item, status: 'done' as const, durationS: item.durationS ?? ranFor(item) } : item))
       }
     }
     case 'error': {

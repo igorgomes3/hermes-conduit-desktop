@@ -9,6 +9,7 @@ import {
   type KeptHost,
   type LiveSocketEvent,
   type MenuAction,
+  type CallNoticeAction,
   type OpenChatRequest,
   type PairEvent,
   type PhoneSignInEvent,
@@ -284,6 +285,11 @@ const api: ConduitApi = {
   setRailSections: sections => ipcRenderer.send(IPC.setRailSections, [...sections]),
   takeLinkUrl: () => ipcRenderer.invoke(IPC.takeLinkUrl),
   onLinkUrl: listener => listen<string>(IPC.linkUrl, listener),
+  callNotice: {
+    show: notice => ipcRenderer.send(IPC.callNoticeShow, notice),
+    close: id => ipcRenderer.send(IPC.callNoticeClose, id),
+    onAction: listener => listen<CallNoticeAction>(IPC.callNoticeAction, listener)
+  },
   window: {
     minimize: () => ipcRenderer.send(IPC.windowMinimize),
     toggleMaximize: () => ipcRenderer.send(IPC.windowToggleMaximize),

@@ -12139,9 +12139,22 @@ button.cap-row-text {
   padding: 12px 12px 12px 16px;
   border: 1px solid var(--line-strong);
   border-radius: 16px;
-  background: var(--surface);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  /* Solid: --surface is a tint, and the window behind showed through the words (issue 1391). */
+  background: var(--menu);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
   animation: incoming-call-in 0.2s ease-out;
+}
+
+.incoming-call .bot-avatar {
+  flex: none;
+}
+
+.incoming-call-chat {
+  font-size: 13px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .incoming-call-text {

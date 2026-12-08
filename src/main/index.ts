@@ -4,6 +4,7 @@ import {
   BrowserWindow,
   ClipboardItem,
   Menu,
+  Notification,
   app,
   clipboard,
   dialog,
@@ -84,6 +85,7 @@ import type { WindowPlace } from '../shared/windowPlaces'
 import { parseScreenKey, releaseScreen } from '../shared/screenWindows'
 import { ConduitTray } from './tray'
 import { DockPresence } from './dockPresence'
+import { CallNotices, callNoticeFrom } from './callNotice'
 import { applyAppIcon, watchNewWindows } from './appIcon'
 import { rebuildMenu } from './menuGate'
 import { browserChoiceTemplate, editMenuOpensLinks, watchEditMenu } from './editMenu'
@@ -276,6 +278,7 @@ const showHotkeys = () => tray.setHotkeys(hotkeys.quickAsk.held, hotkeys.liveCal
 let recordingIn: Electron.WebContents | null = null
 
 /** The Mac's Hide from the Dock (desktop#586): the Dock icon only while a window of Conduit's own is open. */
+const callNotices = new CallNotices(options => (Notification.isSupported() ? new Notification(options) : null))
 const dockPresence = isMac && app.dock
   ? new DockPresence(
       { hide: () => app.dock!.hide(), show: () => app.dock!.show(), isVisible: () => app.dock!.isVisible() },
@@ -1059,6 +1062,18 @@ function registerIpc(): void {
     if (own.isMinimized()) own.restore()
     own.show()
     own.focus()
+  })
+  // A ringing call's system notification (issue 1391): its buttons answer the page that showed it.
+  ipcMain.on(IPC.callNoticeShow, (event, raw: unknown) => {
+    const notice = callNoticeFrom(raw)
+    const sender = event.sender
+    if (!notice) return
+    callNotices.show(notice, action => {
+      if (!sender.isDestroyed()) sender.send(IPC.callNoticeAction, action)
+    })
+  })
+  ipcMain.on(IPC.callNoticeClose, (_event, id: unknown) => {
+    if (typeof id === 'string') callNotices.close(id)
   })
   ipcMain.on(IPC.language, event => {
     const choice = languageChoice()
@@ -2021,6 +2036,7 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.on('before-quit', () => {
     quitting = true
+    callNotices.closeAll()
     flushStorageBackup()
     // Before the windows close, so each chat window is kept with its place (issue 931).
     keepChatWindowsForNextLaunch()

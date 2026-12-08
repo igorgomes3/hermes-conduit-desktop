@@ -3685,7 +3685,16 @@ function Shell({
           }
         />
       ) : null}
-      {ring ? <IncomingCall key={ring.id} ring={ring} onAnswer={() => answerRing(ring)} onDecline={missed => declineRing(ring, missed)} /> : null}
+      {ring ? (
+        <IncomingCall
+          key={ring.id}
+          ring={ring}
+          bot={roster.bots?.find(b => sameProfileAs(b.name, ring.profile))}
+          chat={isTestRing(ring.sessionIds) ? '' : ((list.rows ?? []).find(r => ring.sessionIds.includes(r.id))?.title ?? ring.title)}
+          onAnswer={() => answerRing(ring)}
+          onDecline={missed => declineRing(ring, missed)}
+        />
+      ) : null}
       {/* Only an update started here has a banner while Hermes is away; otherwise the dashboard button says so. */}
       {status.phase !== 'open' && updateAway ? (
         <div className="banner" role="status">

@@ -1190,10 +1190,12 @@ function LiveRunTitle({ count, since }: { count: string; since: number }) {
     <>
       {count}
       {time ? (
-        <span role="timer" aria-live="off">
+        <>
           {' · '}
-          {time}
-        </span>
+          <span role="timer" aria-live="off">
+            {time}
+          </span>
+        </>
       ) : null}
     </>
   )

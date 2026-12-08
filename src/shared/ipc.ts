@@ -622,6 +622,14 @@ export interface ConduitApi {
   takeLinkUrl(): Promise<string | null>
   /** A Link invite opened from another app while Conduit runs. */
   onLinkUrl(listener: (url: string) => void): () => void
+  /** A ringing call as a system notification with Answer and Decline on it (issue 1391; main/callNotice.ts). */
+  callNotice: {
+    show(notice: CallNotice): void
+    /** Takes it down once the ring settles. */
+    close(id: string): void
+    /** A button on it, or a click: only the page that showed it hears. */
+    onAction(listener: (action: CallNoticeAction) => void): () => void
+  }
   window: {
     minimize(): void
     toggleMaximize(): void
@@ -730,6 +738,9 @@ export const IPC = {
   setRailSections: 'conduit:set-rail-sections',
   takeLinkUrl: 'conduit:take-link-url',
   linkUrl: 'conduit:link-url',
+  callNoticeShow: 'conduit:call-notice-show',
+  callNoticeClose: 'conduit:call-notice-close',
+  callNoticeAction: 'conduit:call-notice-action',
   requests: 'conduit:requests',
   requestsChanged: 'conduit:requests-changed',
   answerRequest: 'conduit:answer-request',
@@ -1025,4 +1036,24 @@ export interface PcRequest {
 export interface LoginItemState {
   kind: 'switch' | 'system' | 'none'
   on: boolean
+}
+
+/** A ringing call's system notification: the ring's id, and its words as the page's language has them. */
+export interface CallNotice {
+  id: string
+  /** "Atlas wants to talk". */
+  title: string
+  /** The chat it is about, when it has a name. */
+  chat: string
+  /** What the call is about. */
+  reason: string
+  /** The buttons' words. */
+  answer: string
+  decline: string
+}
+
+/** What was done on a call's notification: a button, or a click on it (which opens the window on the banner). */
+export interface CallNoticeAction {
+  id: string
+  what: 'answer' | 'decline' | 'open'
 }

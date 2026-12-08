@@ -41,6 +41,26 @@ describe('a thought is timed from its first token until it settles', () => {
   })
 })
 
+describe('a call that ends with no duration of its own', () => {
+  it('keeps how long it ran here, on a completion without one and on a stop', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(10_000)
+    let state = applyEvent(emptyTranscript, { type: 'message.start' })
+    state = applyEvent(state, { type: 'tool.start', payload: { tool_id: 'a', name: 'terminal' } })
+    vi.setSystemTime(14_000)
+    state = applyEvent(state, { type: 'tool.complete', payload: { tool_id: 'a' } })
+    expect(state.items.at(-1)).toMatchObject({ status: 'done', durationS: 4 })
+    state = applyEvent(state, { type: 'tool.start', payload: { tool_id: 'b', name: 'terminal' } })
+    vi.setSystemTime(15_000)
+    state = applyEvent(state, { type: 'tool.complete', payload: { tool_id: 'b', duration_s: 0.25 } })
+    expect(state.items.at(-1)).toMatchObject({ status: 'done', durationS: 0.25 })
+    state = applyEvent(state, { type: 'tool.start', payload: { tool_id: 'c', name: 'terminal' } })
+    vi.setSystemTime(21_000)
+    state = applyEvent(state, { type: 'message.complete', payload: {} })
+    expect(state.items.find(i => i.kind === 'tool' && i.toolId === 'c')).toMatchObject({ status: 'done', durationS: 6 })
+  })
+})
+
 describe('what the counts start from', () => {
   const tool = (key: string, at?: number, durationS?: number): TranscriptItem => ({ kind: 'tool', key, toolId: key, name: 'terminal', status: 'done', at, durationS })
   const thought = (key: string, at?: number, durationS?: number): TranscriptItem => ({ kind: 'thinking', key, text: 'hmm', streaming: false, at, durationS })
@@ -78,7 +98,7 @@ describe('what is drawn while a step runs', () => {
     const draw = (live: boolean, items: unknown[]) =>
       renderToStaticMarkup(createElement(StepRun as never, { row: { type: 'steps', id: 'k1', items, trailing: true }, live, expandTools: false, summaries, children: null } as never))
     const running = draw(true, [step('k1', 'done', 10_000, 3), step('k2', 'running', 20_000)])
-    expect(running).toMatch(/2 steps<span role="timer" aria-live="off"> · (<!-- -->)?1\s?m,? 30\s?s<\/span>/)
+    expect(running).toMatch(/2 steps(<!-- -->)? · (<!-- -->)?<span role="timer" aria-live="off">1\s?m,? 30\s?s<\/span>/)
     const settled = draw(false, [step('k1', 'done', 10_000, 3), step('k2', 'done', 20_000, 5)])
     expect(settled).toMatch(/2 steps · 15\s?s/)
     expect(settled).not.toContain('role="timer"')
@@ -97,5 +117,32 @@ describe('what is drawn while a step runs', () => {
     expect(draw({ since: 35_000, face: 'clock' })).toContain('>1:05<')
     // The host's clock ahead of this one: zero, never a negative time.
     expect(draw({ since: 130_000, face: 'clock' })).toContain('>0:00<')
+  })
+
+  it('a running card and a streaming thought count up, and settled ones keep their time', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100_000)
+    const path = '../src/renderer/src/components/Transcript.tsx'
+    const { Transcript } = (await import(/* @vite-ignore */ path)) as { Transcript: unknown }
+    const { DEFAULT_DISPLAY } = await import('../src/renderer/src/state/display')
+    const draw = (items: unknown[], running: boolean) =>
+      renderToStaticMarkup(
+        createElement(Transcript as never, { state: { items, running }, loading: false, error: null, display: { ...DEFAULT_DISPLAY, toolCards: true } } as never)
+      )
+    const tool = (status: string, durationS?: number) => ({ kind: 'tool', key: 'a', toolId: 'a', name: 'terminal', status, at: 58_000, durationS })
+    const timer = /<span class="time elapsed" role="timer" aria-live="off">42\s?s<\/span>/
+    const live = draw([tool('running')], true)
+    expect(live).toMatch(new RegExp(`Running a command.*${timer.source}`))
+    const done = draw([tool('done', 30.5)], false)
+    expect(done).toContain('<span class="time">30.5s</span>')
+    expect(done).not.toContain('role="timer"')
+    // A call that settled with no time shows none, and counts no more.
+    expect(draw([tool('done')], false)).not.toMatch(/class="time/)
+
+    const thought = (streaming: boolean, durationS?: number) => ({ kind: 'thinking', key: 't', text: 'hmm', streaming, at: 58_000, durationS })
+    expect(draw([thought(true)], true)).toMatch(new RegExp(`Thinking….*${timer.source}`))
+    const settled = draw([thought(false, 30.5)], false)
+    expect(settled).toMatch(/Thought.*<span class="time">30\.5s<\/span>/)
+    expect(settled).not.toContain('role="timer"')
   })
 })

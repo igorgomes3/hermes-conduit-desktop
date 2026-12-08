@@ -9,7 +9,8 @@
  * Everything the user sends as words is noted: typed messages, a suggested reply, a voice message's transcript
  * (not the "[Voice message ...]" wrapper, which they never typed). A voice message with no transcript, files and
  * replies' quotes have no words to recall. A New Chat's history follows the chat to its id (carryHistory), and a
- * send that did not go is dropped again (forgetSent), as its words are back in the box.
+ * send that did not go is dropped again (forgetSent), as its words are back in the box. A host that signs out takes
+ * its history with it, and one whose address changes keeps it under the new address (dropHost, moveHost), as drafts do.
  */
 const LIMIT = 50
 
@@ -56,6 +57,28 @@ export function carryHistory(from: string, to: string): void {
   if (!moved?.length) return
   const merged = [...(sent.get(to) ?? []), ...moved].filter((text, at, all) => text !== all[at - 1])
   sent.set(to, merged.slice(-LIMIT))
+}
+
+/** A host signed out: what was sent there goes, and any walk on its box. */
+export function dropHost(host: string): void {
+  const prefix = `${host}\u0000`
+  for (const key of [...sent.keys()]) if (key.startsWith(prefix)) sent.delete(key)
+  for (const key of [...browsing.keys()]) if (key.startsWith(prefix)) browsing.delete(key)
+}
+
+/** Edit Connection moved a host to a new address: what was sent there is recalled there, as the drafts are. */
+export function moveHost(from: string, to: string): void {
+  if (from === to) return
+  const prefix = `${from}\u0000`
+  for (const [key, list] of [...sent]) {
+    if (!key.startsWith(prefix)) continue
+    sent.delete(key)
+    const next = `${to}\u0000${key.slice(prefix.length)}`
+    const merged = [...(sent.get(next) ?? []), ...list].filter((text, at, all) => text !== all[at - 1])
+    sent.set(next, merged.slice(-LIMIT))
+  }
+  // A walk belonged to the old address's box: neither it nor an older one under the new address carries on.
+  for (const key of [...browsing.keys()]) if (key.startsWith(prefix) || key.startsWith(`${to}\u0000`)) browsing.delete(key)
 }
 
 /** The box's next text for an Up (-1) or Down (1) press, or null to leave the key to the field. */

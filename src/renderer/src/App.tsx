@@ -108,6 +108,7 @@ import { dropFromSavedOrder, PREFS_PATH } from './state/pinnedOrder'
 import { useFollowUps, usePredictions } from './state/usePredictions'
 import { SummaryHost } from './state/useStepSummaries'
 import { chatDraft, claimedDraftKey, composerDrafts } from './state/composerDrafts'
+import { dropHost } from './state/composerHistory'
 import { openElsewhereMessage, owner } from './state/chatTakeover'
 import type { Bot } from './state/bots'
 import type { ChatRow } from './state/chats'
@@ -5233,6 +5234,7 @@ function Settings({
                           onClick={async () => {
                             if (await ask(t('Sign out of {host} on this computer?', { host: hostName(host.url) }))) {
                               composerDrafts.dropHost(host.url)
+                              dropHost(host.url)
                               void window.conduit.removeHost(host.url)
                             }
                           }}
@@ -5270,6 +5272,7 @@ function Settings({
                   className="link danger"
                   onClick={() => {
                     composerDrafts.dropHost(status.url ?? '')
+                    dropHost(status.url ?? '')
                     void window.conduit.signOut()
                   }}
                 >

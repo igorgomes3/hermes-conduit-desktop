@@ -6,6 +6,7 @@ import { PairWithPhone } from './PairWithPhone'
 import { IPhoneAppPanel } from './IPhoneApp'
 import { Troubleshooting } from './Troubleshooting'
 import { composerDrafts } from '../state/composerDrafts'
+import { moveHost } from '../state/composerHistory'
 import { copyHostData, finishHostMove, undoHostCopy } from '../state/hostData'
 import { switchEndingCall } from '../state/callSwitch'
 import { hostName } from '../state/hostNames'
@@ -151,6 +152,7 @@ export function SignIn({
       }
       finishHostMove(editing.url, result.url)
       composerDrafts.moveHost(editing.url, result.url)
+      moveHost(editing.url, result.url)
       onDone?.()
       return
     }

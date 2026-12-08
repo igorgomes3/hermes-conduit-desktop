@@ -1260,9 +1260,16 @@ function Shell({
   // The open chat's saved voice calls, read again once a call here ends (its save lands a moment later).
   const [chatCallList, setChatCallList] = useState<ChatCall[]>([])
   const [openCall, setOpenCall] = useState<string | null>(null)
+  const chatCallsOf = useRef('')
   useEffect(() => {
-    setChatCallList([])
-    setOpenCall(null)
+    // Another chat, or a call starting: the cards and an open transcript go. The same chat
+    // learning its stored id (a resume landing, a compression) only reads again and keeps them.
+    const shown = `${selected.profile}\n${selected.id ?? ''}\n${calling}`
+    if (chatCallsOf.current !== shown) {
+      chatCallsOf.current = shown
+      setChatCallList([])
+      setOpenCall(null)
+    }
     const id = selected.id
     if (!id || calling) return
     let live = true

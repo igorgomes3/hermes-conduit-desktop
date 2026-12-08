@@ -62,7 +62,8 @@ export function BesideChatPane({
   onClose,
   onOpenInWindow,
   onBack,
-  onOpenChat
+  onOpenChat,
+  onMoved
 }: {
   chat: BesideChat
   /** The dashboard it's on, so it shares the main pane's kept transcripts. */
@@ -83,6 +84,8 @@ export function BesideChatPane({
    */
   onBack?: () => void
   onOpenChat?: () => void
+  /** A move from this pane landed: the main window's project tree reads again. A chat window leaves it out. */
+  onMoved?: () => void
 }) {
   const {
     transcriptStore,
@@ -122,15 +125,17 @@ export function BesideChatPane({
     setModelOpen(false)
     setContextOpen(false)
   }, [chat.id, chat.profile])
-  // The chat's folder menu, as the main column's chip opens it.
+  // The chat's folder menu, as the main column's chip opens it. Offline it stays, disabled by the composer, as the
+  // main column's does: the hook itself waits for a connection before it reads or moves anything.
   const folderChip = useChatFolder({
-    on: connected && !!open.storedId,
+    on: !!open.storedId,
     connected,
     host,
     profile: open.profile ?? chat.profile,
     cwd: open.cwd,
     title: open.title ?? chat.title,
-    setFolder
+    setFolder,
+    onMoved
   })
   // The folder menu closes the Model and Context panels it would open over, as the chips do to each other.
   const chip = folderChip.chip

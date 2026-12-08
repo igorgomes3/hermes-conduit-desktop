@@ -21,7 +21,7 @@ const chatState = vi.hoisted(() => ({
   replies: [] as string[],
   predictedFor: [] as (string | undefined)[]
 }))
-const folderChip = vi.hoisted(() => ({ onPick: vi.fn() }))
+const folderChip = vi.hoisted(() => ({ onPick: vi.fn(), options: null as null | Record<string, unknown> }))
 vi.mock('../src/renderer/src/state/usePredictions', () => ({
   usePredictions: (_store: unknown, sessionId: string | undefined) => {
     chatState.predictedFor.push(sessionId)
@@ -70,10 +70,13 @@ vi.mock('../src/renderer/src/components/ContextPanel', async () => {
 vi.mock('../src/renderer/src/components/ChatFolder', async () => {
   const { createElement } = await import('react')
   return {
-    useChatFolder: () => ({
-      chip: { label: 'hermes-conduit', open: false, onPick: folderChip.onPick },
-      menus: createElement('div', { 'data-testid': 'folder-menus' })
-    })
+    useChatFolder: (options: Record<string, unknown>) => {
+      folderChip.options = options
+      return {
+        chip: { label: 'hermes-conduit', open: false, onPick: folderChip.onPick },
+        menus: createElement('div', { 'data-testid': 'folder-menus' })
+      }
+    }
   }
 })
 vi.mock('../src/renderer/src/state/transcriptStore', () => ({
@@ -102,6 +105,7 @@ beforeEach(() => {
   chatState.replies = []
   chatState.predictedFor = []
   folderChip.onPick.mockReset()
+  folderChip.options = null
 })
 
 afterEach(() => {
@@ -416,5 +420,27 @@ describe('the pane’s composer chips', () => {
     } finally {
       chatState.speed = undefined
     }
+  })
+})
+
+describe('the pane’s folder chip (desktop#1447)', () => {
+  it('reports its move to the main window, whose project tree then reads again', async () => {
+    const onMoved = vi.fn()
+    const { root } = await draw({ onBack: vi.fn(), onOpenChat: vi.fn(), onMoved })
+    expect(folderChip.options?.onMoved).toBe(onMoved)
+    act(() => (folderChip.options!.onMoved as () => void)())
+    expect(onMoved).toHaveBeenCalledOnce()
+    act(() => root.unmount())
+  })
+
+  it('keeps the chip offline, disabled by the composer, as the main column does', async () => {
+    const { host, root } = await draw({ onBack: vi.fn(), onOpenChat: vi.fn(), connected: false })
+    // The hook still has a made chat to offer; it guards its own reads and moves on `connected`.
+    expect(folderChip.options?.on).toBe(true)
+    expect(folderChip.options?.connected).toBe(false)
+    const chip = host.querySelector<HTMLButtonElement>('.composer .project-chip')
+    expect(chip).not.toBeNull()
+    expect(chip!.disabled).toBe(true)
+    act(() => root.unmount())
   })
 })

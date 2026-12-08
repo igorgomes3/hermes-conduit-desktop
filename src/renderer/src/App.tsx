@@ -4146,6 +4146,7 @@ function Shell({
                       setBotsSide(true)
                       setSelected({ id: workBeside.id, profile: workBeside.profile, title: workBeside.title })
                     }}
+                    onMoved={() => setProjectsChanged(n => n + 1)}
                   />
                 ) : null,
                 workPanelUp ? (
@@ -4200,6 +4201,7 @@ function Shell({
                 onSwap={swapBeside}
                 onClose={() => setBeside(null)}
                 onOpenInWindow={() => void popOut(beside)}
+                onMoved={() => setProjectsChanged(n => n + 1)}
               />
             ) : null}
             </PanelPresence>

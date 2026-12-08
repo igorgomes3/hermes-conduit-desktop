@@ -23,6 +23,29 @@ describe("a chat's saved voice calls", () => {
     expect(chatCalls(null, 'chat1')).toEqual([])
   })
 
+  it('finds a compressed chat\'s calls by any id the chat has had', () => {
+    // hermes-conduit issue 4015: the plugin lists a call under its chat's newest id.
+    const answer = {
+      chat_calls: [
+        { call_id: 'early', chat_id: 'seg3', started_at: 100 },
+        { call_id: 'late', chat_id: 'seg3', started_at: 300 },
+        { call_id: 'other', chat_id: 'tip2', started_at: 200 }
+      ],
+      chat_chains: { seg3: ['seg1', 'seg2', 'seg3'], tip2: ['root2', 'tip2'], junk: 'seg1', mixed: [3, null] }
+    }
+    const ids = (calls: ReturnType<typeof chatCalls>) => calls.map(call => call.callId)
+    expect(ids(chatCalls(answer, 'seg3'))).toEqual(['early', 'late'])
+    expect(ids(chatCalls(answer, 'seg1'))).toEqual(['early', 'late'])
+    // Picked by one id, stored under another.
+    expect(ids(chatCalls(answer, ['registry', 'seg2']))).toEqual(['early', 'late'])
+    expect(ids(chatCalls(answer, ['registry', null, undefined]))).toEqual([])
+    // Each call keeps the id the host lists it by, which its transcript is read with.
+    expect(chatCalls(answer, 'seg1')[0]!.chatId).toBe('seg3')
+    // An older plugin names no chains: only the id itself matches.
+    expect(ids(chatCalls({ chat_calls: answer.chat_calls }, ['seg1', 'seg3']))).toEqual(['early', 'late'])
+    expect(ids(chatCalls({ chat_calls: answer.chat_calls }, 'seg1'))).toEqual([])
+  })
+
   it('places each card before the first item after the call started', () => {
     const items: TranscriptItem[] = [
       { kind: 'user', key: 'u1', text: 'hi', at: 1000 },

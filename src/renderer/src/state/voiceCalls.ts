@@ -27,16 +27,34 @@ export interface ChatCall {
   endedAt: number
 }
 
-/** The calls `voice/tags` lists with `chatId`, oldest first; none from a plugin that predates the list. */
-export function chatCalls(response: unknown, chatId: string): ChatCall[] {
-  const list = ((response ?? {}) as Row).chat_calls
+/**
+ * The calls `voice/tags` lists with the chat, oldest first; none from a plugin
+ * that predates the list. `chatIds` are the ids the chat is held by here (the
+ * one it was picked by, the one its resume stored). A compression gives a chat
+ * a new id: the plugin lists each call under its chat's newest, and names
+ * every id such a chat has had under `chat_chains`, so a chat held by an
+ * earlier one still finds its calls (hermes-conduit issue 4015).
+ */
+export function chatCalls(response: unknown, chatIds: string | readonly (string | null | undefined)[]): ChatCall[] {
+  const answer = (response ?? {}) as Row
+  const list = answer.chat_calls
   if (!Array.isArray(list)) return []
+  const ids = new Set((typeof chatIds === 'string' ? [chatIds] : chatIds).filter((id): id is string => !!id))
+  const chains = answer.chat_chains
+  if (chains && typeof chains === 'object' && !Array.isArray(chains)) {
+    for (const chain of Object.values(chains as Row)) {
+      if (!Array.isArray(chain)) continue
+      const rows = chain.filter((id): id is string => typeof id === 'string' && !!id)
+      if (rows.some(id => ids.has(id))) for (const id of rows) ids.add(id)
+    }
+  }
   const calls: ChatCall[] = []
   for (const raw of list as Row[]) {
     if (!raw || typeof raw !== 'object') continue
     const callId = str(raw.call_id)
+    const chatId = str(raw.chat_id)
     const started = seconds(raw.started_at)
-    if (!callId || raw.chat_id !== chatId || started === null) continue
+    if (!callId || !chatId || !ids.has(chatId) || started === null) continue
     const ended = Math.max(started, seconds(raw.ended_at) ?? started)
     calls.push({ callId, chatId, engine: str(raw.engine), startedAt: started * 1000, endedAt: ended * 1000 })
   }
@@ -138,10 +156,10 @@ export function speaker(role: CallTurn['role'], engine: string | null): string |
 
 const query = (path: string, params: Record<string, string>) => `${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams(params)}`
 
-/** The chat's saved calls; none when the host can't say. */
-export async function loadChatCalls(profile: string | undefined, chatId: string): Promise<ChatCall[]> {
+/** The chat's saved calls, by the ids it is held by; none when the host can't say. */
+export async function loadChatCalls(profile: string | undefined, chatIds: readonly (string | null | undefined)[]): Promise<ChatCall[]> {
   try {
-    return chatCalls(await gateway.http('GET', withProfile(TAGS_PATH, profile)), chatId)
+    return chatCalls(await gateway.http('GET', withProfile(TAGS_PATH, profile)), chatIds)
   } catch {
     return []
   }

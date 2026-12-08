@@ -1266,8 +1266,9 @@ function Shell({
     const id = selected.id
     if (!id || calling) return
     let live = true
+    // By the id its resume stored too: a compressed chat can be picked by one id and stored under another.
     const read = () =>
-      void loadChatCalls(selected.profile, id).then(calls => {
+      void loadChatCalls(selected.profile, [id, chat.storedId]).then(calls => {
         if (live) setChatCallList(calls)
       })
     read()
@@ -1276,7 +1277,7 @@ function Shell({
       live = false
       window.clearTimeout(later)
     }
-  }, [selected.id, selected.profile, calling])
+  }, [selected.id, chat.storedId, selected.profile, calling])
   /** Edit Bot, open over Bots home. */
   const [editingBot, setEditingBot] = useState<Bot | null>(null)
   const [newBot, setNewBot] = useState(false)
@@ -3977,7 +3978,7 @@ function Shell({
                 {openCall && selected.id ? (
                   <CallTranscriptSheet
                     profile={selected.profile}
-                    chatId={selected.id}
+                    chatId={chatCallList.find(call => call.callId === openCall)?.chatId ?? selected.id}
                     callId={openCall}
                     onResume={!calling && connected && nextMode !== 'classic' ? call => resumeCall(openCall, call) : undefined}
                     onClose={() => setOpenCall(null)}

@@ -51,6 +51,8 @@ export interface WakeModelsState {
   /** Null until Vosk's list is read, or when it couldn't be. */
   choices: WakeModelChoice[] | null
   installed: { lang: string; name: string; label: string } | null
+  /** The folder the listener's engine keeps the installed model in (IndexedDB), or null without one: every other folder there is deleted (issue 1462). */
+  copy: string | null
   downloading: { lang: string; received: number; total?: number } | null
   error?: string
   /** The listener as it last reported. */
@@ -277,6 +279,8 @@ export interface ConduitApi {
   /** The wake phrase: its offline model and the listener (hidden window, on this computer only). */
   wake: {
     models(): Promise<WakeModelsState>
+    /** WakeModelsState's `copy`, without reading Vosk's list: asked when Conduit opens, to delete the copies an earlier version left. */
+    modelCopy(): Promise<string | null>
     download(lang: string): Promise<void>
     cancelDownload(): void
     remove(): Promise<void>
@@ -877,7 +881,8 @@ export const IPC = {
   wakeHeard: 'conduit:wake-heard',
   wakeListener: 'conduit:wake-listener',
   /** The listener window's own: its model, its phrases, and what it hears. */
-  wakeModelBytes: 'conduit:wake-model-bytes',
+  wakeModelCopy: 'conduit:wake-model-copy',
+  wakeModelUrl: 'conduit:wake-model-url',
   wakePhrases: 'conduit:wake-phrases',
   wakeReport: 'conduit:wake-report',
   deviceReports: 'conduit:device-reports',

@@ -5,7 +5,7 @@
  * time, as a gzipped tar the listener loads.
  */
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WakeModelChoice } from '../shared/ipc'
 import { tarGz, zipEntries } from './wakeArchive'
@@ -76,6 +76,16 @@ export class WakeModels {
   /** The kept model, for the listener. */
   read(): Promise<Buffer> {
     return readFile(this.archive)
+  }
+
+  /**
+   * Names this download of the kept model, or null when none is kept: the same until another download takes
+   * its place, so the listener's engine unpacks it once and finds that copy again (issue 1462).
+   */
+  async copyKey(): Promise<string | null> {
+    const meta = await this.installed()
+    const file = meta && (await stat(this.archive).catch(() => null))
+    return meta && file ? `${meta.name}-${file.size}-${Math.floor(file.mtimeMs)}` : null
   }
 
   /** Downloads `choice`, checks it, and keeps it in place of any other. */

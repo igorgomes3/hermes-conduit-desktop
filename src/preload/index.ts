@@ -94,6 +94,7 @@ const api: ConduitApi = {
     download: lang => ipcRenderer.invoke(IPC.wakeDownload, lang),
     cancelDownload: () => ipcRenderer.send(IPC.wakeCancel),
     remove: () => ipcRenderer.invoke(IPC.wakeRemove),
+    modelCopy: () => ipcRenderer.invoke(IPC.wakeModelCopy),
     onModels: listener => listen(IPC.wakeModelsChanged, listener),
     listen: phrases => ipcRenderer.send(IPC.wakeListen, phrases),
     onHeard: listener => listen(IPC.wakeHeard, listener),

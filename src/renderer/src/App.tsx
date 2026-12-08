@@ -97,6 +97,7 @@ import { lastReplyOf } from './state/transcriptReads'
 import { useRevealRow } from './state/revealRow'
 import { revealChatKey, revealInChat } from './state/revealInChat'
 import { forgetSummaries } from './state/stepSummaries'
+import { pruneWakeModelCopies } from './state/wakeModelCopies'
 import { WAKE_EVENT, wakeBindings, wakeChat, wakeProfiles, type WakeBinding } from './state/wakeSettings'
 import { forgetChatLists } from './state/savedChatList'
 import { forgetKeptAnswers, setKeptAnswersHost } from './state/keptAnswers'
@@ -3304,6 +3305,15 @@ function Shell({
   const wakePhrases = connected && showing && !calling && !dockedCalling && !windowCalling && !ring && wakeList.length ? JSON.stringify(wakeList.map(b => b.phrase)) : ''
   useEffect(() => window.conduit.wake.listen(wakePhrases ? (JSON.parse(wakePhrases) as string[]) : null), [wakePhrases])
   useEffect(() => () => window.conduit.wake.listen(null), [])
+  // The model copies an earlier version left in IndexedDB (issue 1462) go when Conduit opens, the wake phrase on or
+  // off, and again when the model is replaced or removed. Not mid-download: the kept one is changing.
+  useEffect(() => {
+    const prune = (copy: string | null | undefined) => void pruneWakeModelCopies(copy ?? null).catch(() => undefined)
+    void window.conduit.wake.modelCopy().then(prune, () => undefined)
+    return window.conduit.wake.onModels(state => {
+      if (!state.downloading) prune(state.copy)
+    })
+  }, [])
   // A phrase heard: voice on its profile, in a new chat or the one it continues, once that chat is open.
   const wakeCall = useRef<{ id: string | null; profile: string } | null>(null)
   const sameProfile = (a?: string, b?: string) => (a || 'default') === (b || 'default')

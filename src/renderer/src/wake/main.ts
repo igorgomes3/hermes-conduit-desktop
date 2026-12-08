@@ -4,13 +4,15 @@
  * Audio goes only to the recognizer in this window; nothing is kept.
  */
 import { createModel } from 'vosk-browser'
+import { wakeModelFolder } from '../../../shared/wakeModel'
 import { matchWakePhrase } from '../../../shared/wakePhrase'
+import { pruneWakeModelCopies } from '../state/wakeModelCopies'
 
 type Report = { kind: 'heard'; index: number } | { kind: 'listening' } | { kind: 'failed'; error: string }
 declare global {
   interface Window {
     wakeHost: {
-      model(): Promise<ArrayBuffer>
+      modelUrl(): Promise<string>
       onPhrases(listener: (phrases: string[]) => void): () => void
       report(report: Report): void
     }
@@ -26,10 +28,11 @@ window.wakeHost.onPhrases(next => {
 })
 
 async function start() {
-  const bytes = await window.wakeHost.model()
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/gzip' }))
+  // One address per download (issue 1462): the engine unpacks the model into a folder named after it, once, and
+  // reads every folder it finds into memory, so any other folder goes first.
+  const url = await window.wakeHost.modelUrl()
+  await pruneWakeModelCopies(wakeModelFolder(url)).catch(() => undefined)
   const model = await createModel(url, -1)
-  URL.revokeObjectURL(url)
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })
   const context = new AudioContext()
   const recognizer = new model.KaldiRecognizer(context.sampleRate)

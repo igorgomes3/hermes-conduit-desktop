@@ -18,7 +18,7 @@ import {
   webContents,
   type MenuItemConstructorOptions
 } from 'electron'
-import { registerWake } from './wake'
+import { WAKE_MODEL_PRIVILEGES, registerWake } from './wake'
 import { handleUncaught } from './uncaughtErrors'
 import { EventRouter } from './eventRouting'
 import { join, resolve } from 'node:path'
@@ -2029,7 +2029,7 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.on('will-quit', () => globalShortcut.unregisterAll())
   app.setAppUserModelId('dev.conduit.desktop')
-  registerPageScheme(FILE_SCHEME_PRIVILEGES, HOST_PAGE_PRIVILEGES)
+  registerPageScheme(FILE_SCHEME_PRIVILEGES, HOST_PAGE_PRIVILEGES, WAKE_MODEL_PRIVILEGES)
   // Before ready, as Chromium needs: acceleration off draws the window in software from the start (desktop#816).
   applyGraphicsChoice()
   watchGraphics(() => send(IPC.graphicsChanged, null))

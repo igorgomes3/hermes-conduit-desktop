@@ -5,10 +5,17 @@
  * to stop; the listener reports which one it heard. Nothing is recorded or
  * kept, and the window (with the microphone) closes whenever it stops.
  */
-import { app, BrowserWindow, ipcMain, net, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, net, protocol, type WebContents } from 'electron'
 import { join } from 'node:path'
 import { IPC, type WakeListenerState, type WakeModelChoice, type WakeModelsState } from '../shared/ipc'
+import { WAKE_MODEL_SCHEME, wakeModelFolder, wakeModelKeyOf, wakeModelUrl } from '../shared/wakeModel'
 import { WakeModels } from './wakeModels'
+
+/** The model's scheme, registered with the page scheme's before the app is ready: the listener's worker fetches it from a page of another origin. */
+export const WAKE_MODEL_PRIVILEGES: Electron.CustomScheme = {
+  scheme: WAKE_MODEL_SCHEME,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
+}
 
 type Report = { kind: 'heard'; index: number } | { kind: 'listening' } | { kind: 'failed'; error: string }
 
@@ -26,7 +33,12 @@ export function registerWake(mainWindow: () => BrowserWindow | null): { isListen
     const window = mainWindow()
     if (window && !window.isDestroyed()) window.webContents.send(channel, value)
   }
-  const state = async (): Promise<WakeModelsState> => ({ choices, installed: await models.installed(), downloading, error, listener: heardState })
+  /** The folder the listener's engine keeps the installed model in, or null without one. */
+  const copy = async () => {
+    const key = await models.copyKey()
+    return key ? wakeModelFolder(wakeModelUrl(key)) : null
+  }
+  const state = async (): Promise<WakeModelsState> => ({ choices, installed: await models.installed(), copy: await copy(), downloading, error, listener: heardState })
   const changed = async () => send(IPC.wakeModelsChanged, await state())
   const listenerState = (value: WakeListenerState) => {
     heardState = value
@@ -94,10 +106,24 @@ export function registerWake(mainWindow: () => BrowserWindow | null): { isListen
 
   const fromListener = (sender: WebContents) => !!listener && !listener.isDestroyed() && sender === listener.webContents
 
-  ipcMain.handle(IPC.wakeModelBytes, async event => {
+  ipcMain.handle(IPC.wakeModelCopy, copy)
+
+  ipcMain.handle(IPC.wakeModelUrl, async event => {
     if (!fromListener(event.sender)) throw new Error('not the listener')
+    const key = await models.copyKey()
+    if (!key) throw new Error('no model')
+    return wakeModelUrl(key)
+  })
+
+  // The model itself, at the one address its download has (issue 1462): the engine fetches it the first time and
+  // finds its unpacked copy after that. Only the kept download answers, so an old address never unpacks again.
+  protocol.handle(WAKE_MODEL_SCHEME, async request => {
+    const key = wakeModelKeyOf(request.url)
+    if (!key || key !== (await models.copyKey())) return new Response('Not found', { status: 404 })
     const bytes = await models.read()
-    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+    return new Response(new Uint8Array(bytes), {
+      headers: { 'Content-Type': 'application/gzip', 'Content-Length': String(bytes.byteLength), 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }
+    })
   })
 
   ipcMain.on(IPC.wakeReport, (event, report: Report) => {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { renderHook, settle } from './hookHarness'
 import type { PendingRequest } from '../src/shared/ipc'
-import { resetExpiredQuestions } from '../src/renderer/src/state/expiredQuestions'
+import { expiredFor, resetExpiredQuestions, takeCancel } from '../src/renderer/src/state/expiredQuestions'
 import { useRequests } from '../src/renderer/src/state/useNeedsYou'
 
 const ask = (id: string): PendingRequest => ({ id, method: 'clarify', sessionId: 'live-1', params: { questions: [] }, receivedAt: 0 })
@@ -12,6 +12,10 @@ describe("the window's requests", () => {
   let list: PendingRequest[]
   let reads: number
   let push: ((list: PendingRequest[]) => void) | null
+  /** The last listener, kept after unmount: a push can still be on its way when the window goes. */
+  let listener: ((list: PendingRequest[]) => void) | null
+  /** The same for the event listener: a `request.cancel` can be on its way too. */
+  let events: ((event: { type: string; payload: unknown }) => void) | null
   /** When false, a read waits until the test resolves it: the order of reads and pushes can be controlled. */
   let auto: boolean
   let pendingReads: ((list: PendingRequest[]) => void)[]
@@ -21,6 +25,8 @@ describe("the window's requests", () => {
     list = []
     reads = 0
     push = null
+    listener = null
+    events = null
     auto = true
     pendingReads = []
     ;(window as unknown as { conduit: unknown }).conduit = {
@@ -28,13 +34,17 @@ describe("the window's requests", () => {
         reads++
         return auto ? Promise.resolve(list) : new Promise<PendingRequest[]>(resolve => pendingReads.push(resolve))
       },
-      onRequests: (listener: (list: PendingRequest[]) => void) => {
-        push = listener
+      onRequests: (fn: (list: PendingRequest[]) => void) => {
+        push = fn
+        listener = fn
         return () => {
-          if (push === listener) push = null
+          if (push === fn) push = null
         }
       },
-      onEvent: () => () => undefined
+      onEvent: (fn: (event: { type: string; payload: unknown }) => void) => {
+        events = fn
+        return () => undefined
+      }
     }
   })
 
@@ -113,5 +123,30 @@ describe("the window's requests", () => {
     await settle()
     expect(hook.result().map(r => r.id)).toEqual(['newer'])
     hook.unmount()
+  })
+
+  it('drops a push that was already on its way when the window unmounted', async () => {
+    const hook = renderHook(() => useRequests(), undefined)
+    await settle()
+    const late = listener!
+    hook.unmount()
+    // The main process dispatched this before hearing the window was gone.
+    await act(async () => late([ask('late')]))
+    await settle()
+    // The push did not reach the kept-question store the gone window used to feed.
+    takeCancel({ id: 'late', reason: 'timeout' })
+    expect(expiredFor('live-1')).toEqual([])
+  })
+
+  it('drops a request.cancel that was already on its way when the window unmounted', async () => {
+    const hook = renderHook(() => useRequests(), undefined)
+    await settle()
+    // The window knew this question while it was up, so a cancel would have kept its card.
+    await act(async () => push!([ask('waiting')]))
+    await settle()
+    const late = events!
+    hook.unmount()
+    await act(async () => late({ type: 'request.cancel', payload: { id: 'waiting', reason: 'timeout' } }))
+    expect(expiredFor('live-1')).toEqual([])
   })
 })

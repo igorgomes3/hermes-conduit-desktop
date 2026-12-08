@@ -315,6 +315,7 @@ import { EnterSendsSetting } from './components/EnterSendsSetting'
 import { KeptPane } from './components/KeptPane'
 import { PanelPresence } from './components/PanelMotion'
 import { usePanelPresence } from './state/panelMotion'
+import { farChatWindow } from './state/farChatWindow'
 import { DockedChatPane, tellDockedLiveCall, tellDockedRecord, tellDockedShown, type DockedChat, type DockedFrame } from './components/DockedChat'
 import { DockedPulseFrame } from './components/DockedPulse'
 import { keepsBotChatPlace } from './state/chatPlaces'
@@ -3115,13 +3116,13 @@ function Shell({
   openDockedRef.current = openDocked
   const statusUrl = status.url ?? ''
   const openOtherChat = useCallback(
-    (row: OtherChatRow) => openDocked({ host: row.host, id: row.id, profile: row.profile, title: row.title }),
+    (row: OtherChatRow) => openDocked(farChatWindow(row)),
     [openDocked]
   )
   /** Another dashboard's row whose chat has a window of its own brings the window to the front, with no switch. */
   const selectOtherRow = useCallback(
     (row: OtherChatRow) => {
-      if (chatWindowIds.includes(row.id)) void window.conduit.openChatWindow({ id: row.id, profile: row.profile, title: row.title, host: row.host, ...(row.lineageRoot && row.lineageRoot !== row.id ? { lineageRoot: row.lineageRoot } : {}) })
+      if (chatWindowIds.includes(row.id)) void window.conduit.openChatWindow(farChatWindow(row))
       else openOtherChat(row)
     },
     [chatWindowIds, openOtherChat]

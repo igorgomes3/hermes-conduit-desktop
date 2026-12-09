@@ -20,6 +20,7 @@ import './styles/app.css'
 import './styles/plugins.css'
 import { setLanguage } from '@shared/i18n'
 import { applyStoredAppearance } from './state/appearance'
+import { applyStoredPluginTheme } from './plugins/themes'
 import { applyStoredBackground, dropMissingPicture } from './state/background'
 import { installMouseBack } from './state/mouseBack'
 import { watchScrolling } from './state/scrollbars'
@@ -33,6 +34,7 @@ setLanguage(window.conduit.language.resolved)
 document.documentElement.lang = window.conduit.language.resolved
 document.documentElement.dataset.platform = window.conduit.platform
 applyStoredAppearance()
+applyStoredPluginTheme()
 applyStoredBackground()
 // A picture whose copy is gone is dropped (state/background.ts).
 void dropMissingPicture()
@@ -45,6 +47,7 @@ installMouseBack()
 // The quick ask window follows an accent or text style picked in the main one.
 window.addEventListener('storage', () => {
   applyStoredAppearance()
+  applyStoredPluginTheme()
   applyStoredBackground()
 })
 const quick = window.location.hash === '#quick'

@@ -291,7 +291,7 @@ import { isDone, useChatDone } from './state/chatDone'
 import { useHiddenRowReads } from './state/hiddenRows'
 import { botsWithLatestPreviews, previewAsks, useLatestPreviews, withLatestPreviews } from './state/latestPreviews'
 import { muteOf, muteOfTarget, muteProfilesToAsk, turnNotifies, useChatMute, type MuteTarget } from './state/chatMute'
-import { SCALES, applyScale, nextScale, readScale, scaleFromStorage, shortcutFor, wheelSteps } from './state/shortcuts'
+import { SCALES, applyScale, nextScale, readScale, reservedCombos, scaleFromStorage, shortcutFor, wheelSteps } from './state/shortcuts'
 import { pressRecord, recordsHere } from './state/recordKey'
 import { ShortcutsSheet } from './components/ShortcutsSheet'
 import { HotkeySetting } from './components/HotkeySetting'
@@ -308,7 +308,9 @@ import { SectionRail } from './components/SectionRail'
 import { HermesPluginPage } from './components/HermesPluginPage'
 import { $contributions, pluginNavItems, routeFor } from './plugins/contributions'
 import { refreshPlugins, unloadAllPlugins } from './plugins/manager'
-import { hostState, setNavigator, useValue } from './plugins/sdk'
+import { hostState, setActionRunner, setNavigator, useValue } from './plugins/sdk'
+import { commandFor } from './plugins/commands'
+import { refreshKeptTheme } from './plugins/themes'
 import { fallbackAfterUnpin, launchInstead, pinnedSections, readRailLayout, resolveInitialSection, setSectionPinned, writeRailLayout, type RailLayout, type RailSection } from './state/railSections'
 import { CallTranscriptSheet } from './components/CallTranscriptSheet'
 import { loadChatCalls, type CallTranscript, type ChatCall } from './state/voiceCalls'
@@ -922,6 +924,31 @@ function Shell({
     return () => {
       offMenu()
       offOpen()
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [])
+  // A Hermes Desktop plugin's shortcuts, and the app actions it may run (plugins/commands.ts, the kit's runAction).
+  useEffect(() => {
+    setActionRunner(action => runShortcut.current(action))
+    const forgetThemes = $contributions.subscribe(all => refreshKeptTheme(all))
+    const mac = window.conduit.platform === 'darwin'
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return
+      // A terminal keeps its keys, as it keeps Ctrl+B and Ctrl+K.
+      if (event.target instanceof Element && event.target.closest('.bench-terminal')) return
+      const run = commandFor(event, $contributions.get(), reservedCombos(mac), mac)
+      if (!run) return
+      event.preventDefault()
+      try {
+        run()
+      } catch (error) {
+        console.error('[plugin] a shortcut threw', error)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      setActionRunner(null)
+      forgetThemes()
       window.removeEventListener('keydown', onKey)
     }
   }, [])

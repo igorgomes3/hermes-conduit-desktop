@@ -1,0 +1,59 @@
+// A small Hermes Desktop plugin, as one would sit in a Hermes home under
+// desktop-plugins/tide-table/plugin.js. The demo serves it only when the
+// address asks for it (?plugins), so scripts/demo-smoke.mjs can check that a
+// plugin's page, theme, command and shortcut work in a built Conduit.
+import { KEYBINDS_AREA, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, THEMES_AREA, Button, host, useTheme, useValue } from '@hermes/plugin-sdk'
+import { useState } from 'react'
+import { jsx, jsxs } from 'react/jsx-runtime'
+
+const TIDES = [
+  ['04:12', 'Low', '0.4 m'],
+  ['10:31', 'High', '3.1 m'],
+  ['16:40', 'Low', '0.6 m'],
+  ['22:58', 'High', '2.9 m']
+]
+
+function TidePage() {
+  const profile = useValue(host.state.profile)
+  const { themeName, availableThemes } = useTheme()
+  const [marked, setMarked] = useState(0)
+  return jsxs('div', {
+    className: 'flex flex-col gap-4 p-6',
+    children: [
+      jsx('h1', { className: 'text-2xl font-semibold', children: 'Tide table' }),
+      jsxs('p', { className: 'text-sm text-muted-foreground', children: ['For ', profile, ', in the ', themeName, ' look of ', availableThemes.length, '.'] }),
+      jsx('ul', {
+        className: 'grid grid-cols-2 gap-3',
+        children: TIDES.map(([time, kind, height]) =>
+          jsxs('li', { className: 'rounded-lg border p-3 flex items-center justify-between', children: [jsx('span', { className: 'font-mono', children: time }), jsxs('span', { children: [kind, ' ', height] })] }, time)
+        )
+      }),
+      jsxs('div', { className: 'flex items-center gap-3', children: [jsx(Button, { onClick: () => setMarked(n => n + 1), children: 'Mark a tide' }), jsxs('span', { 'data-marked': marked, children: ['Marked ', marked] })] }),
+      jsx('span', { className: 'animate-pulse text-xs', children: 'Listening for the harbor gauge' })
+    ]
+  })
+}
+
+export default {
+  id: 'tide-table',
+  name: 'Tide Table',
+  register(ctx) {
+    ctx.registerMany([
+      { id: 'page', area: ROUTES_AREA, data: { path: '/tide-table' }, render: () => jsx(TidePage, {}) },
+      { id: 'nav', area: SIDEBAR_NAV_AREA, data: { id: 'tide-table', label: 'Tide Table', codicon: 'pulse', path: '/tide-table' } },
+      {
+        id: 'harbor',
+        area: THEMES_AREA,
+        data: {
+          name: 'harbor',
+          label: 'Harbor',
+          description: 'Sea greens',
+          colors: { background: '#eef5f3', foreground: '#10231f', primary: '#0f766e', card: '#ffffff', popover: '#ffffff', border: '#c9dcd7', mutedForeground: '#4f6b65', primaryForeground: '#ffffff', destructive: '#b42318' },
+          darkColors: { background: '#071a1c', foreground: '#e6f4f1', primary: '#2dd4bf', card: '#0d2629', popover: '#0f2d31', border: '#1d4347', mutedForeground: '#8fb3ad', primaryForeground: '#042f2e', destructive: '#f97066' }
+        }
+      },
+      { id: 'open', area: PALETTE_AREA, data: { id: 'tide-table.open', label: 'Open Tide Table', action: 'tide-table.jump', keywords: ['tide'], run: () => host.navigate('/tide-table') } },
+      { id: 'jump', area: KEYBINDS_AREA, data: { id: 'tide-table.jump', label: 'Open Tide Table', category: 'Tide Table', defaults: ['mod+alt+t'], run: () => host.navigate('/tide-table') } }
+    ])
+  }
+}

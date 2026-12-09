@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react'
 import { $contributions, pluginBackendPath, type Contribution } from './contributions'
 import { shownHostHttp } from '../gateway'
-import { forgetPluginStrings, host as sdkHost, pluginText, registerPluginStrings, SETTINGS_PLUGINS_AREA } from './sdk'
+import { forgetPluginStrings, host as sdkHost, listAppActions, pluginText, registerPluginStrings, runAppAction, SETTINGS_PLUGINS_AREA } from './sdk'
 
 export interface PluginContextOptions {
   id: string
@@ -149,8 +149,13 @@ export function createPluginContext({ id, host }: PluginContextOptions): { ctx: 
     files: refusing({ dataFolder: () => 'data' }),
     pet: { visible: false, say: () => () => {}, clear: () => {} },
     preview: refusing({}),
-    runAction: async () => ({ ok: false, reason: 'unavailable', error: NOT_YET }),
-    listActions: () => []
+    // Results are values, at once, as Hermes Desktop gives them.
+    runAction: (action: string) => {
+      const result = runAppAction(String(action))
+      if (!result.ok) console.warn(`[plugin:${id}] runAction: ${result.error}`)
+      return result
+    },
+    listActions: () => listAppActions()
   }
 
   return {

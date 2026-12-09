@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { t } from '@shared/i18n'
 import type { ThemeChoice } from '@shared/ipc'
+import { $contributions } from '../plugins/contributions'
+import { useValue } from '../plugins/sdk'
+import { $pluginTheme, $themeChoice, chooseThemeMode, choosePluginTheme, listedThemes } from '../plugins/themes'
 import {
   ACCENTS,
   CHAT_FONTS,
@@ -125,7 +128,10 @@ export function AppearancePage({
       .http('PUT', PREFS_PATH, { installation_id: installationId(), device: DEVICE_NAME, changes: { [TABS_SYNC_KEY]: tabs } })
       .catch(() => setOpenFailed(true))
   }
-  const [theme, setTheme] = useState<ThemeChoice>(window.conduit.theme)
+  const theme = useValue($themeChoice)
+  // The themes Hermes Desktop plugins bring (plugins/themes.ts), and the one in use.
+  const pluginTheme = useValue($pluginTheme)
+  const themes = listedThemes(useValue($contributions), pluginTheme)
   const [accent, setAccent] = useState<Accent>(readAccent)
   const [lastCustom, setLastCustom] = useState(readLastCustom)
   const [font, setFont] = useState<ChatFontStyle>(readChatFont)
@@ -172,8 +178,7 @@ export function AppearancePage({
               key={choice}
               aria-pressed={theme === choice}
               onClick={() => {
-                setTheme(choice)
-                window.conduit.setTheme(choice)
+                chooseThemeMode(choice)
               }}
             >
               {themeTitle(choice)}
@@ -181,6 +186,28 @@ export function AppearancePage({
           ))}
         </div>
       </section>
+
+      {themes.length ? (
+        <section className="pset-section" data-plugin-themes>
+          <h2 data-setting="appearance.pluginTheme">{t('Theme from a plugin')}</h2>
+          <p className="meta">{t('Colors from a Hermes Desktop plugin you turned on. Pick Conduit to go back to Conduit’s own.')}</p>
+          <div className="segmented wraps" role="group" aria-label={t('Theme from a plugin')}>
+            <button aria-pressed={!pluginTheme} onClick={() => choosePluginTheme(null)}>
+              Conduit
+            </button>
+            {themes.map(({ theme: each, pluginId }) => (
+              <button
+                key={each.name}
+                aria-pressed={pluginTheme?.name === each.name}
+                title={pluginId ? each.description || undefined : t('Its plugin is off')}
+                onClick={() => choosePluginTheme(each)}
+              >
+                {each.label}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <BackgroundSetting dark={dark} host={host} bot={bot} bots={bots} />
 

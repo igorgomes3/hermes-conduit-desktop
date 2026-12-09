@@ -348,6 +348,8 @@ export async function setPluginEnabled(host: string, folder: string, on: boolean
 
 /** Unloads everything: the window signed out or its dashboard changed. */
 export function unloadAllPlugins(): void {
+  // A list read still out must not bring them back.
+  refreshCount++
   for (const each of $plugins.get()) unload(each.host, each.folder)
   $plugins.set([])
   $pluginsServed.set(null)

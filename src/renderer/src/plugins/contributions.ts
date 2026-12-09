@@ -24,16 +24,19 @@ export interface Contribution {
 
 export const $contributions = atom<Contribution[]>([])
 
+/** Whether a contribution counts now: not turned off, and its own `when` (one that throws says no). */
+export function isLive(each: { enabled?: boolean; when?: () => boolean }): boolean {
+  if (each.enabled === false) return false
+  try {
+    return each.when ? each.when() : true
+  } catch {
+    return false
+  }
+}
+
 export function contributionsIn(all: readonly Contribution[], area: string): Contribution[] {
   return all
-    .filter(each => each.area === area && each.enabled !== false)
-    .filter(each => {
-      try {
-        return each.when ? each.when() : true
-      } catch {
-        return false
-      }
-    })
+    .filter(each => each.area === area && isLive(each))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 }
 

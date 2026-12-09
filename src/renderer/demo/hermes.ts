@@ -7,6 +7,7 @@
  * A call the demo doesn't know answers as a dashboard without that route
  * (404), which the app already handles: the feature just doesn't show.
  */
+import tideTable from './plugins/tide-table.js?raw'
 import type { GatewayEventMessage } from '../../shared/ipc'
 import { BOTS_META_KEY } from '../../shared/botsMeta'
 import { BOTS, CHATS, JOBS, LINKS, PULSE_CARDS, TASKS, type DemoChat, type DemoRow, now } from './data'
@@ -31,6 +32,9 @@ export class DemoError extends Error {
     super(message)
   }
 }
+
+/** Whether this visit asked for the example plugin: the address ends in ?plugins. */
+const demoPlugins = () => new URLSearchParams(globalThis.location?.search ?? '').has('plugins')
 
 const missing = (what: string) => {
   ;((globalThis as { __demoMissing?: string[] }).__demoMissing ??= []).push(what)
@@ -183,6 +187,13 @@ export class DemoHermes {
       return { ok: true, items: items.map((l, i) => ({ ...l, kind: 'link', source: 'link', message_id: i + 1, timestamp: secs(now()) - i * 3600 })), next_before: null }
     }
     if (route === '/api/plugins/conduit_push/artifacts/pins') return { ok: true, pins: [] }
+    // A Hermes Desktop plugin, only when the address asks for one (?plugins): the smoke test turns it on.
+    if (demoPlugins() && route === '/api/plugins/conduit_push/desktop-plugins') {
+      return { plugins: [{ name: 'tide-table', package: null, bytes: tideTable.length }] }
+    }
+    if (demoPlugins() && route === '/api/plugins/conduit_push/desktop-plugins/source' && q.get('name') === 'tide-table') {
+      return { name: 'tide-table', package: null, bytes: tideTable.length, text: tideTable }
+    }
     throw missing(`http ${method} ${route}`)
   }
 

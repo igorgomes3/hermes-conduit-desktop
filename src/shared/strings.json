@@ -59203,5 +59203,50 @@
     "tr": "Yapıştırılan metni okumak için tıklayın",
     "zh-Hans": "点按可阅读粘贴的文本",
     "zh-Hant": "按一下即可閱讀貼上的文字"
+  },
+  "Theme from a plugin": {
+    "de": "Design aus einem Plugin",
+    "es": "Tema de un plugin",
+    "fr": "Thème d’un plugin",
+    "id": "Tema dari plugin",
+    "it": "Tema da un plugin",
+    "ja": "プラグインのテーマ",
+    "ko": "플러그인 테마",
+    "pl": "Motyw z wtyczki",
+    "pt-BR": "Tema de um plugin",
+    "ru": "Тема из плагина",
+    "tr": "Eklentiden tema",
+    "zh-Hans": "来自插件的主题",
+    "zh-Hant": "來自外掛的主題"
+  },
+  "Colors from a Hermes Desktop plugin you turned on. Pick Conduit to go back to Conduit’s own.": {
+    "de": "Farben aus einem Hermes-Desktop-Plugin, das du eingeschaltet hast. Wähle Conduit, um zu Conduits eigenen zurückzukehren.",
+    "es": "Colores de un plugin de Hermes Desktop que activaste. Elige Conduit para volver a los de Conduit.",
+    "fr": "Couleurs d’un plugin Hermes Desktop que vous avez activé. Choisissez Conduit pour revenir à celles de Conduit.",
+    "id": "Warna dari plugin Hermes Desktop yang Anda nyalakan. Pilih Conduit untuk kembali ke warna Conduit sendiri.",
+    "it": "Colori di un plugin di Hermes Desktop che hai attivato. Scegli Conduit per tornare a quelli di Conduit.",
+    "ja": "オンにしたHermes Desktopプラグインの配色です。Conduitを選ぶとConduit本来の配色に戻ります。",
+    "ko": "켜 둔 Hermes Desktop 플러그인의 색상이에요. Conduit을 고르면 Conduit 기본 색상으로 돌아가요.",
+    "pl": "Kolory z włączonej wtyczki Hermes Desktop. Wybierz Conduit, aby wrócić do kolorów Conduit.",
+    "pt-BR": "Cores de um plugin do Hermes Desktop que você ativou. Escolha Conduit para voltar às do Conduit.",
+    "ru": "Цвета из включённого вами плагина Hermes Desktop. Выберите Conduit, чтобы вернуть цвета Conduit.",
+    "tr": "Açtığınız bir Hermes Desktop eklentisinin renkleri. Conduit’in kendi renklerine dönmek için Conduit’i seçin.",
+    "zh-Hans": "来自你已开启的 Hermes Desktop 插件的配色。选择 Conduit 可恢复 Conduit 自己的配色。",
+    "zh-Hant": "來自你已開啟的 Hermes Desktop 外掛的配色。選擇 Conduit 可恢復 Conduit 自己的配色。"
+  },
+  "Its plugin is off": {
+    "de": "Das Plugin ist aus",
+    "es": "Su plugin está desactivado",
+    "fr": "Son plugin est désactivé",
+    "id": "Pluginnya mati",
+    "it": "Il suo plugin è disattivato",
+    "ja": "このプラグインはオフです",
+    "ko": "해당 플러그인이 꺼져 있어요",
+    "pl": "Wtyczka jest wyłączona",
+    "pt-BR": "O plugin está desativado",
+    "ru": "Плагин выключен",
+    "tr": "Eklentisi kapalı",
+    "zh-Hans": "其插件已关闭",
+    "zh-Hant": "其外掛已關閉"
   }
 }

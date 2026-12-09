@@ -2,10 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { acceleratorLabel } from '@shared/accelerator'
 import { t } from '@shared/i18n'
 import type { HotkeyState } from '@shared/ipc'
-import { shortcutGroups, type GoTo } from '../state/shortcuts'
+import { comboLabel, pluginCommands } from '../plugins/commands'
+import { $contributions } from '../plugins/contributions'
+import { useValue } from '../plugins/sdk'
+import { reservedCombos, shortcutGroups, type GoTo } from '../state/shortcuts'
 import { inSelectMenu } from './Select'
 
-/** ⌘/ (Ctrl+/) and Settings > Keys & Quick Ask > Keyboard: every shortcut, grouped as the phone's sheet is. Esc, Done or ⌘/ again closes it. */
+/**
+ * ⌘/ (Ctrl+/) and Settings > Keys & Quick Ask > Keyboard: every shortcut, grouped as the phone's sheet is. Esc, Done or ⌘/ again closes it.
+ * The commands of Hermes Desktop plugins that are turned on come last, under Plugins: a click runs one, and its key is shown when it has one here.
+ */
 export function ShortcutsSheet({ sections, onClose }: { sections?: readonly GoTo[]; onClose: () => void }) {
   const done = useRef<HTMLButtonElement>(null)
   // Focus once on open: a rerender with a new close callback must not pull focus back.
@@ -39,6 +45,9 @@ export function ShortcutsSheet({ sections, onClose }: { sections?: readonly GoTo
       live = false
     }
   }, [])
+  const mac = window.conduit.platform === 'darwin'
+  const contributions = useValue($contributions)
+  const commands = pluginCommands(contributions, reservedCombos(mac), mac)
   const groups = shortcutGroups(window.conduit.platform === 'darwin', sections, hotkeys.quickAsk, hotkeys.liveCall, hotkeys.liveCallHere)
   return (
     <div className="shortcuts-backdrop" onClick={onClose}>
@@ -66,6 +75,32 @@ export function ShortcutsSheet({ sections, onClose }: { sections?: readonly GoTo
             </ul>
           </section>
         ))}
+        {commands.length ? (
+          <section data-plugin-commands>
+            <h3 className="meta">{t('Plugins')}</h3>
+            <ul>
+              {commands.map(command => (
+                <li key={command.key}>
+                  <button
+                    className="shortcut-run"
+                    onClick={() => {
+                      onClose()
+                      try {
+                        command.run()
+                      } catch (error) {
+                        console.error(`[plugin ${command.pluginId}] a command threw`, error)
+                      }
+                    }}
+                  >
+                    {command.label}
+                  </button>
+                  <span className="spacer" />
+                  {command.combo ? <kbd>{comboLabel(command.combo, mac)}</kbd> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </div>
   )

@@ -359,6 +359,13 @@ function drawnSettings(): IndexedSetting[] {
     { id: 'appearance.openOn', label: t('Open on'), page: 'appearance' },
     { id: 'appearance.theme', label: t('Theme'), page: 'appearance' },
     {
+      id: 'appearance.pluginTheme',
+      label: t('Theme from a plugin'),
+      page: 'appearance',
+      terms: [t('Hermes Desktop plugins'), t('Plugins')],
+      fallback: 'appearance.theme'
+    },
+    {
       id: 'appearance.background',
       label: t('Window background'),
       page: 'appearance',

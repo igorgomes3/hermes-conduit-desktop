@@ -118,6 +118,53 @@ await check('a call hears the made-up caller and answers', async () => {
   await see('Two things this afternoon', 15000)
 })
 
+// A Hermes Desktop plugin, served only when the address asks for it (demo/plugins/tide-table.js): its page, its
+// styles, its theme, its command and its shortcut, in the built app.
+await page.goto(`${url}?plugins`)
+const backdrop = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--backdrop').trim())
+await check('a Hermes Desktop plugin is listed off, and turns on', async () => {
+  await see('Hermes')
+  await rail('Settings')
+  await page.getByRole('button', { name: 'Skills & tools' }).first().click()
+  await page.getByRole('tab', { name: 'Plugins' }).first().click()
+  const toggle = page.getByRole('switch', { name: 'Run tide-table in Conduit' })
+  await toggle.waitFor({ timeout: 15000 })
+  if (await toggle.isChecked()) throw new Error('a plugin was on before it was turned on')
+  await toggle.click({ force: true })
+  await page.locator('nav button[aria-label^="Tide Table"]').first().waitFor()
+})
+await check('its page draws, styled, and answers a click', async () => {
+  await rail('Tide Table')
+  await see('Listening for the harbor gauge')
+  await see('For default')
+  // Tailwind's classes took, inside the plugin's page: the title is the size `text-2xl` gives.
+  const size = await page.getByRole('heading', { name: 'Tide table' }).evaluate(el => getComputedStyle(el).fontSize)
+  if (size !== '24px') throw new Error(`the page's title is ${size}, so its Tailwind classes did not style it`)
+  await page.getByRole('button', { name: 'Mark a tide' }).click()
+  await see('Marked 1')
+})
+await check("its theme recolors Conduit, and Conduit's own look comes back", async () => {
+  const own = await backdrop()
+  await rail('Settings')
+  await page.getByRole('button', { name: 'Appearance' }).first().click()
+  await page.getByRole('button', { name: 'Harbor' }).click()
+  const themed = await backdrop()
+  if (!['#071a1c', '#eef5f3'].includes(themed)) throw new Error(`the backdrop is ${themed} under the plugin's theme`)
+  await page.locator('[data-plugin-themes]').getByRole('button', { name: 'Conduit' }).click()
+  if ((await backdrop()) !== own) throw new Error("Conduit's own backdrop did not come back")
+})
+await check('its command is in Keyboard Shortcuts and its shortcut opens its page', async () => {
+  await page.keyboard.press('Control+/')
+  const command = page.locator('[data-plugin-commands]').getByRole('button', { name: 'Open Tide Table' })
+  await command.waitFor()
+  await page.locator('[data-plugin-commands] kbd', { hasText: 'Ctrl+Alt+T' }).waitFor()
+  await command.click()
+  await see('Listening for the harbor gauge')
+  await rail('Chats')
+  await page.keyboard.press('Control+Alt+t')
+  await see('Listening for the harbor gauge')
+})
+
 await browser.close()
 server.close()
 if (problems.length) {

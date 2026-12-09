@@ -53,6 +53,22 @@ export function catalogKeys(): { action: MenuAction; key: string }[] {
   return [...plain, ...shifted]
 }
 
+/**
+ * The key combinations a plugin's shortcut may not take (plugins/commands.ts
+ * `comboName`): every key of the catalog, the keys the sheet lists outside
+ * it, and the ones editing and the window itself answer.
+ */
+export function reservedCombos(mac: boolean): Set<string> {
+  const names = new Set(catalogKeys().map(({ key }) => `mod+${key}`))
+  // `shortcutFor` doesn't look at Shift for the catalog's plain keys: Ctrl+Shift+F is Search too.
+  for (const { key } of catalogKeys()) if (!key.startsWith('shift+')) names.add(`mod+shift+${key}`)
+  // Typing and the window: copy, cut, paste, select all, undo, redo, close, quit, minimise, hide, reload, print.
+  for (const key of ['c', 'x', 'v', 'a', 'z', 'shift+z', 'y', 'w', 'q', 'm', 'h', 'r', 'p', 'shift+i']) names.add(`mod+${key}`)
+  // Terminals, the composer's send keys, and the chat column's tabs (Ctrl on a Mac too).
+  for (const name of ['mod+`', 'mod+enter', 'mod+shift+enter', mac ? 'ctrl+tab' : 'mod+tab', mac ? 'ctrl+shift+tab' : 'mod+shift+tab']) names.add(name)
+  return names
+}
+
 /** Ctrl (or ⌘ on a Mac, where the menu bar normally answers first) and a key, as the action it runs. */
 export function shortcutFor(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'> & { shiftKey?: boolean }, mac: boolean): MenuAction | null {
   const command = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey

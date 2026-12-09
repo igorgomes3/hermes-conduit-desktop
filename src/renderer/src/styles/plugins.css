@@ -38,6 +38,15 @@
   color: var(--text);
 }
 
+/*
+ * Hermes Desktop gives every element the theme's border colour, so a
+ * plugin's bare `border` class draws a hairline there, not a line in the
+ * text colour. No weight of its own: any rule that names a colour wins.
+ */
+:where(.hp-surface, .hp-page) :where(*, ::before, ::after) {
+  border-color: var(--line-strong);
+}
+
 .hp-page {
   position: relative;
   flex: 1;
@@ -273,4 +282,27 @@
 }
 .hp-notice-error {
   border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+/* A plugin's command in the Keyboard Shortcuts sheet: a row that runs on a click. */
+.shortcuts-sheet .shortcut-run {
+  all: unset;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 14px;
+  border-radius: 6px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+}
+.shortcuts-sheet .shortcut-run:hover {
+  background: var(--surface-hover);
+}
+.shortcuts-sheet .shortcut-run:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Settings > Appearance: the themes plugins bring can be many, so the row wraps. */
+.segmented.wraps {
+  flex-wrap: wrap;
 }

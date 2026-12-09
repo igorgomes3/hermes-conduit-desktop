@@ -233,8 +233,15 @@ export function PluginsTab({ profile, query, host }: { profile: string; query: s
     })
   }
 
+  // The desktop plugins come from another read, usually back long before
+  // Hermes' own list: they show without waiting for it.
   if (!installed && !error)
-    return <PageLoading />
+    return (
+      <>
+        <PageLoading />
+        <DesktopPluginsSection host={host} />
+      </>
+    )
   const shown = filterInstalled(installed ?? [], query)
   const available = filterCatalog(catalog ?? [], query)
   return (
@@ -331,6 +338,7 @@ export function PluginsTab({ profile, query, host }: { profile: string; query: s
           )
         })}
       </section>
+      <DesktopPluginsSection host={host} />
       <section className="pset-section">
         <h2>{t('Plugin catalog')}</h2>
         <p className="meta">{t("Reviewed plugins from Hermes' catalog.")}</p>
@@ -369,7 +377,6 @@ export function PluginsTab({ profile, query, host }: { profile: string; query: s
           )
         })}
       </section>
-      <DesktopPluginsSection host={host} />
     </>
   )
 }

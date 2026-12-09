@@ -21,8 +21,12 @@ import {
 } from 'react'
 import '@vscode/codicons/dist/codicon.css'
 import { t } from '@shared/i18n'
+import type { MenuAction, ThemeChoice } from '@shared/ipc'
 import { gateway } from '../gateway'
-import { ROUTES_AREA, SIDEBAR_NAV_AREA } from './contributions'
+import { ACCENT_CHANGED, applyAccent, isHex, readAccent } from '../state/appearance'
+import { KEYBINDS_AREA, PALETTE_AREA } from './commands'
+import { $contributions, ROUTES_AREA, SIDEBAR_NAV_AREA } from './contributions'
+import { $pluginTheme, $themeChoice, chooseThemeMode, choosePluginTheme, clearThemePreview, isDarkColor, listedThemes, previewPluginTheme, THEMES_AREA, type PluginTheme } from './themes'
 
 // --- areas ---------------------------------------------------------------------
 
@@ -32,9 +36,7 @@ export const SIDEBAR_NAV_PREFS_AREA = 'sidebarNav.prefs'
 export const STATUSBAR_AREAS = { left: 'statusBar.left', right: 'statusBar.right' } as const
 export const TITLEBAR_AREAS = { center: 'titleBar.center', left: 'titleBar.left', right: 'titleBar.right' } as const
 export const WORKSPACE_PAGE_HEADER_AREA = 'workspace.pageHeader'
-export const PALETTE_AREA = 'palette'
-export const KEYBINDS_AREA = 'keybinds'
-export const THEMES_AREA = 'themes'
+export { PALETTE_AREA, KEYBINDS_AREA, THEMES_AREA }
 export const TRANSCRIPT_DIRECTIVE_AREA = 'transcript.directive'
 export const TOOL_MEDIA_RENDERER_AREA = 'transcript.toolMedia'
 export const SETTINGS_PLUGINS_AREA = 'settings.plugins'
@@ -44,7 +46,7 @@ export const SESSION_ROW_AREAS = { leading: 'sessionRow.leading', trailing: 'ses
 export const KANBAN_CARD_AREAS = { badges: 'kanban.card.badges' } as const
 
 /** The areas Conduit draws today; a contribution to any other is kept and listed as not shown yet. */
-export const DRAWN_AREAS: ReadonlySet<string> = new Set([ROUTES_AREA, SIDEBAR_NAV_AREA])
+export const DRAWN_AREAS: ReadonlySet<string> = new Set([ROUTES_AREA, SIDEBAR_NAV_AREA, THEMES_AREA, PALETTE_AREA, KEYBINDS_AREA])
 
 // --- state -----------------------------------------------------------------------
 
@@ -171,6 +173,130 @@ export const host = {
 }
 
 export function haptic(): void {}
+
+// --- app actions ---------------------------------------------------------------------
+
+/** Hermes Desktop's app actions a plugin may run (`ctx.runAction`), and Conduit's own action for each one it has. */
+const APP_ACTIONS: Record<string, { action: MenuAction | null; label: () => string }> = {
+  'view.showBrowser': { action: null, label: () => '' },
+  'view.showFiles': { action: null, label: () => '' },
+  'view.toggleSidebar': { action: 'toggle-sidebar', label: () => t('Show or Hide Sidebar') },
+  'view.toggleRightSidebar': { action: 'toggle-workbench', label: () => t('Show or Hide Workbench') },
+  'view.toggleReview': { action: null, label: () => '' },
+  'view.toggleStatusbar': { action: null, label: () => '' },
+  'view.findInPage': { action: null, label: () => '' },
+  'composer.focus': { action: null, label: () => '' },
+  'session.new': { action: 'new-chat', label: () => t('New Chat') },
+  'session.focusSearch': { action: 'search', label: () => t('Search') },
+  'conversation.scrollPageUp': { action: null, label: () => '' },
+  'conversation.scrollPageDown': { action: null, label: () => '' },
+  'nav.commandPalette': { action: 'shortcuts', label: () => t('Keyboard Shortcuts') },
+  'nav.settings': { action: 'settings', label: () => t('Settings') },
+  'nav.profiles': { action: null, label: () => '' },
+  'nav.capabilities': { action: null, label: () => '' },
+  'nav.messaging': { action: null, label: () => '' },
+  'nav.artifacts': { action: null, label: () => '' },
+  'nav.cron': { action: null, label: () => '' },
+  'nav.agents': { action: null, label: () => '' },
+  'keybinds.openPanel': { action: 'shortcuts', label: () => t('Keyboard Shortcuts') }
+}
+export const PLUGIN_APP_ACTIONS: readonly string[] = Object.keys(APP_ACTIONS)
+
+/** How one of Conduit's own actions is run: the window sets it (App), as it sets the navigator. */
+let runMenuAction: ((action: MenuAction) => void) | null = null
+export function setActionRunner(run: ((action: MenuAction) => void) | null): void {
+  runMenuAction = run
+}
+
+export type RunActionResult = { ok: true } | { ok: false; reason: 'unknown' | 'denied' | 'unavailable'; error: string }
+
+/** Hermes' answers, as values: `unknown` for an id it doesn't list, `unavailable` for one Conduit has no action for. */
+export function runAppAction(id: string): RunActionResult {
+  const known = Object.hasOwn(APP_ACTIONS, id) ? APP_ACTIONS[id] : undefined
+  if (!known) return { ok: false, reason: 'unknown', error: `"${id}" is not an app action` }
+  if (!known.action || !runMenuAction) return { ok: false, reason: 'unavailable', error: 'Not available in Conduit' }
+  runMenuAction(known.action)
+  return { ok: true }
+}
+
+export function listAppActions(): { id: string; label: string; category: string }[] {
+  return Object.entries(APP_ACTIONS).flatMap(([id, { action, label }]) => (action ? [{ id, label: label(), category: 'Conduit' }] : []))
+}
+
+// --- look ----------------------------------------------------------------------------
+
+type Mode = 'light' | 'dark'
+const paintedMode = (): Mode => (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+const $mode = atom<Mode>(paintedMode())
+if (typeof window !== 'undefined') window.matchMedia?.('(prefers-color-scheme: light)').addEventListener('change', () => $mode.set(paintedMode()))
+
+/** Conduit's own look under Hermes' name for an unchosen skin, so a plugin's picker has a way back. */
+const OWN_LOOK = 'default'
+const ownLook = (): PluginTheme => ({ name: OWN_LOOK, label: 'Conduit', description: '', colors: { background: '#f5f5f7', foreground: '#111318', primary: '#b9831f' }, darkColors: { background: '#0b0d12', foreground: '#ffffff', primary: '#e0ab47' } })
+
+const offered = (): PluginTheme[] => [ownLook(), ...listedThemes($contributions.get(), $pluginTheme.get()).map(each => each.theme)]
+const named = (name: string): PluginTheme | undefined => offered().find(each => each.name === name)
+
+/**
+ * Asks for a theme by name from outside a component. False for a name
+ * nobody brings: the look is left alone, as Hermes Desktop leaves it.
+ */
+export function requestTheme(name: string): boolean {
+  const theme = named(name)
+  if (!theme) return false
+  return choosePluginTheme(theme.name === OWN_LOOK ? null : theme)
+}
+
+const setMode = (mode: ThemeChoice): void => {
+  if (mode === 'light' || mode === 'dark' || mode === 'system') chooseThemeMode(mode)
+}
+export const requestMode = setMode
+
+/** Hermes Desktop's `useTheme`: the look painted now, the looks on offer, and the ways to change it. */
+export function useTheme() {
+  const kept = useValue($pluginTheme)
+  useValue($contributions)
+  const resolvedMode = useValue($mode)
+  const mode = useValue($themeChoice)
+  const theme = kept ?? ownLook()
+  const colors = resolvedMode === 'dark' ? (theme.darkColors ?? theme.colors) : theme.colors
+  return {
+    theme,
+    themeName: theme.name,
+    defaultThemeName: OWN_LOOK,
+    mode,
+    resolvedMode,
+    renderedMode: (isDarkColor(colors.background) ? 'dark' : 'light') as Mode,
+    availableThemes: offered().map(({ name, label, description }) => ({ name, label, description: description ?? '' })),
+    setTheme: (name: string) => void requestTheme(name),
+    setMode,
+    previewTheme: (name: string) => {
+      const wanted = named(name)
+      if (!wanted) return
+      if (wanted.name === OWN_LOOK) clearThemePreview()
+      else previewPluginTheme(wanted)
+    },
+    clearThemePreview
+  }
+}
+
+/**
+ * Hermes Desktop's accent override is Conduit's accent color (Settings >
+ * Appearance): a plugin that sets one picks a color of your own there, and
+ * null goes back to amber.
+ */
+const accentNow = (): string | null => {
+  const accent = readAccent()
+  return isHex(accent) ? accent : null
+}
+export const $accentOverride = atom<string | null>(typeof localStorage === 'undefined' ? null : accentNow())
+if (typeof window !== 'undefined') window.addEventListener(ACCENT_CHANGED, () => $accentOverride.get() !== accentNow() && $accentOverride.set(accentNow()))
+export function setAccentOverride(color: string | null): void {
+  if (color === null) return applyAccent('amber')
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(color.trim())
+  const full = short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : color.trim()
+  if (isHex(full)) applyAccent(full.toUpperCase() as `#${string}`)
+}
 
 // --- strings -----------------------------------------------------------------------
 

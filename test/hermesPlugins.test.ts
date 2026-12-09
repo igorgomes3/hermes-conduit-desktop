@@ -6,6 +6,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { catalogKeys, reservedCombos, shortcutFor } from '../src/renderer/src/state/shortcuts'
+import { commandFor, comboLabel, comboName, parseCombo, pluginCommands } from '../src/renderer/src/plugins/commands'
+import { isDarkColor, isValidTheme, listedThemes, safeValue, themeStyle, themeVariables, type PluginTheme } from '../src/renderer/src/plugins/themes'
 import { codeOnly, findImports, namedImports, rewriteImports } from '../src/renderer/src/plugins/imports'
 import { askUntil, pluginBackendPath, pluginNavItems, routeFor, type Contribution } from '../src/renderer/src/plugins/contributions'
 
@@ -170,5 +173,183 @@ describe('asking again for the list', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('a theme a plugin brings', () => {
+  const noir: PluginTheme = {
+    name: 'noir',
+    label: 'Noir',
+    description: 'Ink on paper',
+    colors: { background: '#fafafa', foreground: '#111111', primary: '#0055ff', card: '#ffffff', border: '#dddddd' },
+    darkColors: { background: '#101010', foreground: '#f0f0f0', primary: '#66aaff', popover: '#1c1c1c', mutedForeground: '#999999' }
+  }
+
+  it('is taken only with a name, a label and the three colors it cannot do without', () => {
+    expect(isValidTheme(noir)).toBe(true)
+    expect(isValidTheme({ ...noir, name: '' })).toBe(false)
+    expect(isValidTheme({ ...noir, colors: { background: '#fff', foreground: '#000' } })).toBe(false)
+    expect(isValidTheme({ ...noir, darkColors: { background: '#000' } })).toBe(false)
+    expect(isValidTheme(null)).toBe(false)
+  })
+
+  it('writes no value that could end its declaration or fetch anything', () => {
+    for (const value of ['#fff', 'rgb(10 20 30 / 50%)', 'oklch(0.7 0.1 200)', 'color-mix(in srgb, #fff 50%, #000)', "'Inter', system-ui, sans-serif"]) {
+      expect(safeValue(value), value).toBe(value)
+    }
+    for (const value of ['red; } body { display: none', 'url(https://x.test/a.png)', '#fff} @import "x"', 'expression(alert(1))', '\\65 xpression', '<style>', '', 7]) {
+      expect(safeValue(value), String(value)).toBeNull()
+    }
+    expect(isValidTheme({ ...noir, colors: { ...noir.colors, background: 'red; } * { display: none' } })).toBe(false)
+    // A bad optional color is left out, and the color it stands in for is used.
+    const vars = themeVariables({ ...noir.colors, card: 'url(x)' }, false)
+    expect(vars['--composer']).toContain('#fafafa')
+    expect(Object.values(vars).join(' ')).not.toContain('url(')
+  })
+
+  it('puts each color on the Conduit variable that plays its part', () => {
+    const dark = themeVariables(noir.darkColors!, true)
+    expect(dark['color-scheme']).toBe('dark')
+    expect(dark['--backdrop']).toBe('#101010')
+    expect(dark['--text']).toBe('#f0f0f0')
+    expect(dark['--text-3']).toBe('#999999')
+    expect(dark['--accent']).toBe('#66aaff')
+    expect(dark['--accent-fill']).toBe('#66aaff')
+    expect(dark['--menu']).toBe('#1c1c1c')
+    // The bot's glow stays over the theme's background.
+    expect(dark['--canvas']).toContain('var(--glow')
+    expect(dark['--canvas']).toContain('#101010')
+    const light = themeVariables(noir.colors, false)
+    expect(light['color-scheme']).toBe('light')
+    expect(light['--line-strong']).toBe('#dddddd')
+    // A light primary carries dark ink, a dark one white, when the theme names none.
+    expect(themeVariables({ background: '#000', foreground: '#fff', primary: '#ffee88' }, true)['--accent-ink']).toBe('#1a1408')
+    expect(themeVariables({ background: '#000', foreground: '#fff', primary: '#102040' }, true)['--accent-ink']).toBe('#ffffff')
+  })
+
+  it('follows Light and Dark with two palettes, and looks the same in both with one', () => {
+    const two = themeStyle(noir)
+    const [darkPart, lightPart] = two.split('@media (prefers-color-scheme: light)')
+    expect(darkPart).toContain('--backdrop: #101010;')
+    expect(lightPart).toContain('--backdrop: #fafafa;')
+    const one = themeStyle({ name: 'ember', label: 'Ember', colors: { background: '#1a0f0a', foreground: '#ffe9d6', primary: '#ff7a33' }, typography: { fontSans: "'Inter', sans-serif", fontMono: 'x; } body {' } })
+    const [oneDark, oneLight] = one.split('@media (prefers-color-scheme: light)')
+    expect(oneDark).toContain('--backdrop: #1a0f0a;')
+    expect(oneLight).toContain('--backdrop: #1a0f0a;')
+    // Its background is dark, so it says so in both modes.
+    expect(oneLight).toContain('color-scheme: dark;')
+    expect(one).toContain("--font: 'Inter', sans-serif;")
+    expect(one).not.toContain('--mono')
+    expect(isDarkColor('#fafafa')).toBe(false)
+    expect(isDarkColor('#1a0f0a')).toBe(true)
+  })
+
+  it('lists one theme per name, and keeps the picked one when its plugin is off', () => {
+    const from = (pluginId: string, data: unknown) => ({ area: 'themes', pluginId, data })
+    const listed = listedThemes([from('a', noir), from('b', { ...noir, label: 'Other Noir' }), from('b', { name: 'broken' }), { area: 'routes', pluginId: 'a', data: noir }], null)
+    expect(listed.map(each => [each.theme.label, each.pluginId])).toEqual([['Noir', 'a']])
+    const kept: PluginTheme = { name: 'ember', label: 'Ember', colors: { background: '#1a0f0a', foreground: '#ffe9d6', primary: '#ff7a33' } }
+    expect(listedThemes([from('a', noir)], kept).map(each => [each.theme.name, each.pluginId])).toEqual([
+      ['noir', 'a'],
+      ['ember', null]
+    ])
+    expect(listedThemes([from('a', noir)], noir)).toHaveLength(1)
+  })
+})
+
+describe('the commands a plugin brings', () => {
+  const taken = new Set(['mod+n', 'mod+shift+r', 'mod+k'])
+  const bind = (pluginId: string, id: string, defaults: string[], run = () => {}): Contribution => ({
+    id: `${pluginId}:${id}`,
+    pluginId,
+    source: `plugin:${pluginId}`,
+    area: 'keybinds',
+    data: { id, label: `Do ${id}`, category: 'Plugin', defaults, run }
+  })
+  const row = (pluginId: string, id: string, data: Record<string, unknown> = {}): Contribution => ({
+    id: `${pluginId}:${id}`,
+    pluginId,
+    source: `plugin:${pluginId}`,
+    area: 'palette',
+    data: { id, label: `Open ${id}`, run: () => {}, ...data }
+  })
+
+  it('reads Hermes’ combos and names them as one key press would', () => {
+    expect(parseCombo('mod+shift+r')).toEqual({ mod: true, ctrl: false, alt: false, shift: true, key: 'r' })
+    expect(parseCombo('Ctrl+Alt+K')).toEqual({ mod: false, ctrl: true, alt: true, shift: false, key: 'k' })
+    expect(parseCombo('mod++')?.key).toBe('+')
+    expect(parseCombo('mod+space')?.key).toBe(' ')
+    for (const bad of ['mod+', 'mod+a+b', 'shift', '', 'mod+volumeup', 5]) expect(parseCombo(bad), String(bad)).toBeNull()
+    // Off a Mac, Ctrl is the command key, so the two are one name; on a Mac they are two keys.
+    expect(comboName(parseCombo('ctrl+j')!, false)).toBe('mod+j')
+    expect(comboName(parseCombo('mod+j')!, false)).toBe('mod+j')
+    expect(comboName(parseCombo('ctrl+j')!, true)).toBe('ctrl+j')
+    // A key with no Ctrl, ⌘ or Alt would be typed text: never bound.
+    expect(comboName(parseCombo('shift+j')!, false)).toBeNull()
+    expect(comboName(parseCombo('j')!, true)).toBeNull()
+    expect(comboLabel(parseCombo('mod+shift+r')!, true)).toBe('⇧⌘R')
+    expect(comboLabel(parseCombo('mod+shift+r')!, false)).toBe('Ctrl+Shift+R')
+    expect(comboLabel(parseCombo('alt+up')!, false)).toBe('Alt+Up')
+  })
+
+  it('gives a keybind the first default nobody holds, and none when all are taken', () => {
+    const commands = pluginCommands([bind('a', 'refresh', ['mod+shift+r', 'mod+alt+r']), bind('a', 'new', ['mod+n']), bind('b', 'other', ['mod+alt+r', 'j'])], taken, false)
+    expect(commands.map(each => [each.key, each.combo && comboName(each.combo, false), each.taken && comboName(each.taken, false)])).toEqual([
+      ['a:refresh', 'mod+alt+r', undefined],
+      ['a:new', undefined, 'mod+n'],
+      ['b:other', undefined, 'mod+alt+r']
+    ])
+  })
+
+  it('lists a palette row once, with the key of the keybind it names', () => {
+    const commands = pluginCommands([row('a', 'page', { action: 'jump', keywords: ['my', 3] }), bind('a', 'jump', ['mod+alt+j']), row('a', 'plain'), row('a', 'broken', { run: 'no' }), bind('b', 'jump', ['mod+alt+j'])], taken, false)
+    expect(commands.map(each => [each.key, each.label, each.combo ? comboLabel(each.combo, false) : null])).toEqual([
+      ['a:page', 'Open page', 'Ctrl+Alt+J'],
+      ['a:plain', 'Open plain', null],
+      ['b:jump', 'Do jump', null]
+    ])
+    expect(commands[0].keywords).toEqual(['my'])
+    expect(commands[0].category).toBe('Plugin')
+  })
+
+  it('runs the keybind a key press names, and leaves Conduit’s own keys alone', () => {
+    const ran: string[] = []
+    const all = [bind('a', 'refresh', ['mod+shift+r', 'mod+alt+r'], () => ran.push('refresh')), bind('a', 'new', ['mod+n'], () => ran.push('new'))]
+    const press = (key: string, mods: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey', boolean>>) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods })
+    commandFor(press('r', { ctrlKey: true, altKey: true }), all, taken, false)?.()
+    expect(ran).toEqual(['refresh'])
+    // Conduit's New Chat and Record keep their keys.
+    expect(commandFor(press('n', { ctrlKey: true }), all, taken, false)).toBeNull()
+    expect(commandFor(press('R', { ctrlKey: true, shiftKey: true }), all, taken, false)).toBeNull()
+    // On a Mac the same default is ⌘⌥R, and Ctrl+Alt+R is another key.
+    expect(commandFor(press('r', { ctrlKey: true, altKey: true }), all, taken, true)).toBeNull()
+    commandFor(press('r', { metaKey: true, altKey: true }), all, taken, true)?.()
+    expect(ran).toEqual(['refresh', 'refresh'])
+  })
+
+  it('holds every key Conduit answers, shifted too, since its plain keys don’t look at Shift', () => {
+    for (const mac of [false, true]) {
+      const held = reservedCombos(mac)
+      for (const { key } of catalogKeys()) {
+        const plain = key.replace(/^shift\+/, '')
+        const press = (shiftKey: boolean) => ({ key: plain, ctrlKey: !mac, metaKey: mac, altKey: false, shiftKey })
+        for (const shiftKey of [false, true]) {
+          if (shortcutFor(press(shiftKey), mac)) expect(held.has(`mod+${shiftKey ? 'shift+' : ''}${plain}`), `${mac ? 'mac' : 'pc'} ${shiftKey ? 'shift+' : ''}${plain}`).toBe(true)
+        }
+      }
+    }
+    // So a plugin that wants Ctrl+Shift+F (Conduit's Search, with Shift held) gets its next default.
+    const [command] = pluginCommands([bind('a', 'find', ['mod+shift+f', 'mod+alt+f'])], reservedCombos(false), false)
+    expect(command.combo && comboLabel(command.combo, false)).toBe('Ctrl+Alt+F')
+  })
+
+  it('leaves out a command or a theme whose own `when` says no, or throws', () => {
+    const off = { ...bind('a', 'off', ['mod+alt+o']), when: () => false }
+    const broken = { ...row('a', 'broken'), when: () => { throw new Error('no') } }
+    expect(pluginCommands([off, broken, bind('a', 'on', ['mod+alt+o'])], taken, false).map(each => each.key)).toEqual(['a:on'])
+    const press = { key: 'o', ctrlKey: true, metaKey: false, altKey: true, shiftKey: false }
+    expect(commandFor(press, [off], taken, false)).toBeNull()
+    const theme = { name: 'noir', label: 'Noir', colors: { background: '#000', foreground: '#fff', primary: '#f00' } }
+    expect(listedThemes([{ area: 'themes', pluginId: 'a', data: theme, when: () => false }], null)).toEqual([])
   })
 })

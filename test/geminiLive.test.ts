@@ -217,9 +217,9 @@ describe('one assistant', () => {
     ]
     for (const text of modes) {
       expect(text.split(FIRST_PERSON)).toHaveLength(2)
-      expect(text).not.toContain('say Hermes is on it')
-      expect(text).not.toContain('what Hermes found or did')
-      expect(text).not.toContain("what you'll send to Hermes")
+      expect(text.toLowerCase()).not.toContain('say hermes is on it')
+      expect(text.toLowerCase()).not.toContain('what hermes found or did')
+      expect(text.toLowerCase()).not.toContain("what you'll send")
     }
     expect(DELEGATED_ASK_FIRST_RULE).toContain("what you'll do and ask whether to go ahead")
   })

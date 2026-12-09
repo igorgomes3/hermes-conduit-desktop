@@ -104,7 +104,7 @@ export function modeMarker(request: string): boolean | null {
 export const isSendMarker = (request: string) => /^\s*send\s*:/i.test(request)
 
 const HELD_PREFIX = '[Not sent to Hermes yet'
-export const HELD_FOR_OK = `${HELD_PREFIX}: the user OKs each new request first. Hermes gets their own words since the last request that went, so tell them in a few words what you'll send, all of what they asked for since then, and ask whether to send it. When they say yes, delegate "Send:"; when they change it, delegate the new request. Until Conduit says it went, don't say it's sent or being sent, and never say "Send:" aloud.]`
+export const HELD_FOR_OK = `${HELD_PREFIX}: the user OKs each new request first. Hermes gets their own words since the last request that went, so tell them in a few words what you'll do, all of what they asked for since then, and ask whether to go ahead. When they say yes, delegate "Send:"; when they change it, delegate the new request. Until Conduit says it went, don't say it's sent or being sent, and never say "Send:" aloud.]`
 export const WAITING_FOR_ANSWER =
   "Not sent yet: Conduit is waiting for the user's answer to come through. Don't say it's sent or being sent; Conduit tells you when it goes."
 export const NOT_READY_YET = "Not sent: the user isn't ready yet. It keeps waiting for their OK; don't say it's sent."
@@ -254,7 +254,7 @@ export class AskFirst {
     this.draft = { tool, request, heldAt: this.lineAt, said }
     return {
       status: 'waiting_for_ok',
-      message: `Not sent yet: the user OKs each new request before it goes to Hermes. Tell them in a few words what you'll send and ask whether to send it. When they say yes, call send_request; when they change it, call ${tool} again with the new request.`
+      message: `Not sent yet: the user OKs each new request before it goes to Hermes. Tell them in a few words what you'll do and ask whether to go ahead. When they say yes, call send_request; when they change it, call ${tool} again with the new request.`
     }
   }
 
@@ -292,7 +292,7 @@ export class AskFirst {
           send: false,
           result: {
             status: 'waiting_for_ok',
-            message: `Not sent: the user's answer wasn't a yes. If they changed the request, call ${waiting.tool} again with it; otherwise ask whether to send it, and call send_request once they say yes.`
+            message: `Not sent: the user's answer wasn't a yes. If they changed the request, call ${waiting.tool} again with it; otherwise ask whether to go ahead, and call send_request once they say yes.`
           }
         }
     }

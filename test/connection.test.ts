@@ -15,7 +15,9 @@ class FakeSocket extends EventTarget {
   constructor(
     readonly url: string,
     readonly headers: Record<string, string>,
-    opens: boolean | 'never' = true
+    opens: boolean | 'never' = true,
+    /** What gateway.ready adds to its payload, such as Hermes 1.0's resumed_handshake. */
+    ready: Record<string, unknown> = {}
   ) {
     super()
     // A socket still connecting: it never opens by itself.
@@ -29,7 +31,7 @@ class FakeSocket extends EventTarget {
       }
       this.readyState = 1
       this.dispatchEvent(new Event('open'))
-      this.serverSends({ jsonrpc: '2.0', method: 'event', params: { type: 'gateway.ready', payload: { session_authority: true, replay_epoch: 'e1', change_events: true } } })
+      this.serverSends({ jsonrpc: '2.0', method: 'event', params: { type: 'gateway.ready', payload: { session_authority: true, replay_epoch: 'e1', change_events: true, ...ready } } })
     }, 0)
   }
   send(text: string) {
@@ -58,7 +60,7 @@ async function until(done: () => boolean) {
   for (let i = 0; i < 200 && !done(); i++) await tick()
 }
 
-function harness(opts: { ticketsBeforeExpiry?: number; hosts?: boolean; forgetBrowsers?: (url: string) => void } = {}) {
+function harness(opts: { ticketsBeforeExpiry?: number; hosts?: boolean; forgetBrowsers?: (url: string) => void; ready?: Record<string, unknown> } = {}) {
   let session = 0
   let tickets = 0
   const log: string[] = []
@@ -93,7 +95,7 @@ function harness(opts: { ticketsBeforeExpiry?: number; hosts?: boolean; forgetBr
     fetch: fetchImpl,
     store: opts.hosts ? hostList : { load: () => saved, save: s => (saved = { ...s }), clear: () => (saved = null) },
     createSocket: (url, headers) => {
-      const socket = new FakeSocket(url, headers)
+      const socket = new FakeSocket(url, headers, true, opts.ready)
       sockets.push(socket)
       return socket as unknown as WebSocketLike
     },
@@ -514,6 +516,22 @@ describe('the connection', () => {
     expect(h.saved()).toMatchObject({ url: 'https://hermes.example.com', method: 'password', password: 'pw', cookies: { hermes_session: 's1' } })
     // It says it answers server requests, as Hermes' own clients do.
     expect(h.sockets[0]!.sent.some(f => f.includes('client.capabilities'))).toBe(true)
+  })
+
+  it('opens with client.hello on a Hermes that offers it, and with client.capabilities on the same socket when hello is refused', async () => {
+    const h = harness({ ready: { resumed_handshake: true } })
+    expect(await h.connection.signIn({ url: 'https://hermes.example.com', method: 'password', username: 'eric', password: 'pw' })).toEqual({ ok: true })
+    const socket = h.sockets[0]!
+    const frames = () => socket.sent.map(f => JSON.parse(f) as { id: string; method: string })
+    await until(() => frames().some(f => f.method === 'client.hello'))
+    expect(frames()[0]!.method).toBe('client.hello')
+    expect(frames().some(f => f.method === 'client.capabilities' && 'server_requests' in ((f as { params?: object }).params ?? {}))).toBe(false)
+    // A Hermes that advertised it but can't answer: the legacy probe follows, with no redial.
+    socket.serverSends({ jsonrpc: '2.0', id: frames()[0]!.id, error: { code: -32601, message: 'Method not found' } })
+    await until(() => frames().some(f => f.method === 'client.capabilities' && 'server_requests' in ((f as { params?: object }).params ?? {})))
+    expect(frames().some(f => f.method === 'client.capabilities' && 'server_requests' in ((f as { params?: object }).params ?? {}))).toBe(true)
+    expect(h.sockets).toHaveLength(1)
+    expect(h.connection.current().phase).toBe('open')
   })
 
   it('sends a proxy’s headers on every request and the socket, over HTTPS only', async () => {

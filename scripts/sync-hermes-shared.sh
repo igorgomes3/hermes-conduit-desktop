@@ -6,7 +6,7 @@ set -euo pipefail
 ref="${1:?usage: sync-hermes-shared.sh <commit-or-tag>}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dest="$root/src/vendor/hermes-shared"
-files=(json-rpc-channel.ts json-rpc-gateway.ts gateway-events.ts gateway-contract.generated.ts reconnect-backoff.ts)
+files=(json-rpc-channel.ts json-rpc-gateway.ts gateway-events.ts gateway-contract.generated.ts reconnect-backoff.ts gateway-liveness-policy.ts user-device.ts websocket-url.ts)
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 git clone --quiet --filter=blob:none --no-checkout "${HERMES_REPO:-https://github.com/NousResearch/hermes-agent}" "$tmp/ha"

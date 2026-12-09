@@ -976,7 +976,12 @@ export class Connection {
     }
     const client = new JsonRpcGatewayClient({
       socketFactory: url => this.deps.createSocket(url, withProxyHeaders(headers, url, saved.url, saved.headers)),
-      requestIdPrefix: 'c'
+      requestIdPrefix: 'c',
+      // Hermes 1.0's client probes a socket that has gone quiet under a waiting request, and closes it
+      // on the first unanswered probe unless work is in flight. This process can't see which chats are
+      // mid-turn (the renderer holds that), and a busy Hermes can miss one probe, so every probe gets
+      // the second try: a dead socket is found about 8 s later, and a running turn isn't cut off.
+      workingSessionCount: () => 1
     })
     this.client = client
     this.attach(client, generation)

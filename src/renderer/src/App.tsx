@@ -311,7 +311,7 @@ import { refreshPlugins, unloadAllPlugins } from './plugins/manager'
 import { hostState, setActionRunner, setNavigator, useValue } from './plugins/sdk'
 import { acceleratorComboName, commandFor } from './plugins/commands'
 import { refreshKeptTheme } from './plugins/themes'
-import { $pluginSettingsRequest, entryFor, openPluginSettings, pluginSettingsPages, pluginSettingsTarget } from './plugins/settingsPages'
+import { $pluginSettingsRequest, openPluginSettings, pluginSettingsPages, pluginSettingsTarget, takePluginSettingsRequest } from './plugins/settingsPages'
 import { PluginSettingsPage } from './components/PluginSettingsPage'
 import { fallbackAfterUnpin, launchInstead, pinnedSections, readRailLayout, resolveInitialSection, setSectionPinned, writeRailLayout, type RailLayout, type RailSection } from './state/railSections'
 import { CallTranscriptSheet } from './components/CallTranscriptSheet'
@@ -4870,12 +4870,9 @@ function Settings({
   const pluginRequest = useValue($pluginSettingsRequest)
   useEffect(() => {
     if (!pluginRequest) return
-    const entry = entryFor(pluginSettingsPages($contributions.get()), pluginRequest)
-    if (!entry) return
-    // Taken once: Settings is drawn afresh on every return to it, and must not open the plugin's page again.
-    $pluginSettingsRequest.set(null)
-    setPluginPage({ key: entry.key, sub: pluginRequest.page })
-  }, [pluginRequest, pluginEntries.length])
+    const asked = takePluginSettingsRequest(pluginSettingsPages($contributions.get()))
+    if (asked) setPluginPage(asked)
+  }, [pluginRequest])
   const pluginEntry = pluginPage ? (pluginEntries.find(each => each.key === pluginPage.key) ?? null) : null
   const [lastPage, setLastPage] = useState(lastSettingsPage)
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Contribution } from '../src/renderer/src/plugins/contributions'
-import { SETTINGS_PLUGINS_AREA, entryFor, pluginSettingsHref, pluginSettingsPages, pluginSettingsTarget } from '../src/renderer/src/plugins/settingsPages'
+import { $pluginSettingsRequest, SETTINGS_PLUGINS_AREA, entryFor, openPluginSettings, pluginSettingsHref, pluginSettingsPages, pluginSettingsTarget, takePluginSettingsRequest } from '../src/renderer/src/plugins/settingsPages'
 
 const page = (pluginId: string, id: string, extra: Partial<Contribution> = {}, data: Record<string, unknown> = {}): Contribution => ({
   id: `${pluginId}:settings:${id}`,
@@ -56,5 +56,17 @@ describe("plugins' settings pages", () => {
     expect(entryFor(entries, { plugin: '', page: '' })?.pluginId).toBe('tides')
     expect(entryFor(entries, { plugin: 'gone', page: '' })).toBeNull()
     expect(entryFor([], { plugin: '', page: '' })).toBeNull()
+  })
+
+  it('takes an ask once, and drops one that names a plugin with no page', () => {
+    const entries = pluginSettingsPages([page('wiki', 'main', { title: 'Wiki' })])
+    openPluginSettings({ plugin: 'wiki', page: 'sync' })
+    expect(takePluginSettingsRequest(entries)).toEqual({ key: 'wiki:settings:main', sub: 'sync' })
+    expect(takePluginSettingsRequest(entries)).toBeNull()
+
+    openPluginSettings({ plugin: 'gone', page: '' })
+    expect(takePluginSettingsRequest(entries)).toBeNull()
+    // Dropped, not left waiting for that plugin to register a page some day.
+    expect($pluginSettingsRequest.get()).toBeNull()
   })
 })

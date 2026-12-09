@@ -106,17 +106,18 @@ function shimUrl(namespace: Record<string, unknown>): { url: string; release: ()
 
 let reactShims: Record<string, string> | null = null
 
-/** Hermes Desktop's own controls (plugins/controls.ts), fetched with the first plugin and kept. */
-let controls: Promise<Record<string, unknown>> | null = null
-export const loadControls = (): Promise<Record<string, unknown>> =>
-  (controls ??= import('./controls').then(
-    module => ({ ...module }),
-    error => {
-      // A load that failed once is tried again by the next plugin.
-      controls = null
+/** `load`, run once and kept, except a run that failed: the next call tries again. */
+export function keptUnlessFailed<T>(load: () => Promise<T>): () => Promise<T> {
+  let kept: Promise<T> | null = null
+  return () =>
+    (kept ??= load().catch(error => {
+      kept = null
       throw error
-    }
-  ))
+    }))
+}
+
+/** Hermes Desktop's own controls (plugins/controls.ts), fetched with the first plugin and kept. */
+export const loadControls = keptUnlessFailed<Record<string, unknown>>(() => import('./controls').then(module => ({ ...module })))
 
 /**
  * The kit a plugin gets: Conduit's, Hermes Desktop's own controls over it

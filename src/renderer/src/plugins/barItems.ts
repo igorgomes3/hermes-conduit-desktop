@@ -105,8 +105,12 @@ export function barBadge(items: readonly BarItem[]): number {
   return items.reduce((sum, each) => sum + each.badge, 0)
 }
 
-/** What picking an item or a menu line does, in Hermes' order: its own handler, else its path, else its address. */
-export function barStep(target: { run?: unknown; to: string; href: string; disabled: boolean }): 'run' | 'to' | 'href' | null {
+/**
+ * What picking an item or a menu line does, in Hermes' order: its own handler, else its path, else its address.
+ * `goes` says whether Conduit has somewhere to take a path (a plugin's page, a plugin's settings page): a path into
+ * one of Hermes Desktop's own screens goes nowhere here, so it is no step, and the row is drawn as one that does nothing.
+ */
+export function barStep(target: { run?: unknown; to: string; href: string; disabled: boolean }, goes: (to: string) => boolean = () => true): 'run' | 'to' | 'href' | null {
   if (target.disabled) return null
-  return target.run ? 'run' : target.to ? 'to' : target.href ? 'href' : null
+  return target.run ? 'run' : target.to && goes(target.to) ? 'to' : target.href ? 'href' : null
 }

@@ -23,6 +23,7 @@ interface Manager {
   $pluginsServed: { set(value: boolean | null): void; get(): boolean | null }
   refreshPlugins(host: string): Promise<void>
   unloadAllPlugins(): void
+  keptUnlessFailed<T>(load: () => Promise<T>): () => Promise<T>
 }
 let manager: Manager
 
@@ -62,5 +63,16 @@ describe('reading a dashboard’s plugin list', () => {
     expect(manager.$pluginsServed.get()).toBe(true)
     await manager.refreshPlugins('https://one.test')
     expect(manager.$pluginsServed.get()).toBe(true)
+  })
+})
+
+describe('loading Hermes Desktop’s controls', () => {
+  it('keeps a load that worked, and tries again after one that failed', async () => {
+    const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error('offline')).mockResolvedValue('controls')
+    const get = manager.keptUnlessFailed(load)
+    await expect(get()).rejects.toThrow('offline')
+    await expect(get()).resolves.toBe('controls')
+    await expect(get()).resolves.toBe('controls')
+    expect(load).toHaveBeenCalledTimes(2)
   })
 })

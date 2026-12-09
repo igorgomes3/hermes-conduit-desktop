@@ -60,5 +60,10 @@ describe("plugins' status bar and title bar items", () => {
     expect(barStep({ to: '', href: 'https://e.com', disabled: false })).toBe('href')
     expect(barStep({ to: '', href: '', disabled: false })).toBeNull()
     expect(barStep({ run, to: '/x', href: '', disabled: true })).toBeNull()
+    // A path Conduit has nowhere to take is no step: the address is next, and with neither the row does nothing.
+    const nowhere = () => false
+    expect(barStep({ to: '/agents', href: 'https://e.com', disabled: false }, nowhere)).toBe('href')
+    expect(barStep({ to: '/agents', href: '', disabled: false }, nowhere)).toBeNull()
+    expect(barStep({ run, to: '/agents', href: '', disabled: false }, nowhere)).toBe('run')
   })
 })

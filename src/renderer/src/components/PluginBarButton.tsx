@@ -9,13 +9,18 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '@shared/i18n'
-import { $contributions } from '../plugins/contributions'
+import { $contributions, routeFor } from '../plugins/contributions'
 import { barBadge, barItems, barStep, type BarItem, type BarMenuLine } from '../plugins/barItems'
 import { host, useValue } from '../plugins/sdk'
+import { pluginSettingsTarget } from '../plugins/settingsPages'
 import { PluginBoundary, PluginPiece } from './PluginPiece'
 
+/** Whether `host.navigate` has somewhere to take this path: a plugin's page, or a plugin's settings page. */
+const goes = (to: string): boolean => !!routeFor($contributions.get(), to) || !!pluginSettingsTarget(to)
+const stepOf = (target: BarItem | BarMenuLine) => barStep(target, goes)
+
 function take(target: BarItem | BarMenuLine, shiftKey: boolean): void {
-  const step = barStep(target)
+  const step = stepOf(target)
   if (step === 'run') (target.run as (modifiers: { shiftKey: boolean }) => void)({ shiftKey })
   else if (step === 'to') host.navigate(target.to)
   else if (step === 'href') window.open(target.href, '_blank', 'noopener,noreferrer')
@@ -31,19 +36,23 @@ function Given({ item, what, children }: { item: BarItem; what: string; children
   )
 }
 
-function Row({ item, close }: { item: BarItem; close: () => void }) {
+function Row({ item, shown, close }: { item: BarItem; shown: boolean; close: () => void }) {
   const [open, setOpen] = useState(false)
+  // The list opens with every row folded, whatever was open when it closed.
+  useEffect(() => {
+    if (!shown) setOpen(false)
+  }, [shown])
   const more = item.menu.length > 0 || !!item.menuContent
   if (item.render) return <PluginPiece pluginId={item.pluginId} pieceKey={item.key} render={item.render} what="its bar item" />
   const pick = (shiftKey: boolean) => {
     if (more) return setOpen(now => !now)
-    if (!barStep(item)) return
+    if (!stepOf(item)) return
     close()
     take(item, shiftKey)
   }
   return (
     <div className="hp-surface plugin-bar-item" data-plugin-bar-item={item.key}>
-      <button className="plugin-bar-row" title={item.title || undefined} disabled={item.disabled || (!more && !barStep(item))} aria-expanded={more ? open : undefined} onClick={event => pick(event.shiftKey)}>
+      <button className="plugin-bar-row" title={item.title || undefined} disabled={item.disabled || (!more && !stepOf(item))} aria-expanded={more ? open : undefined} onClick={event => pick(event.shiftKey)}>
         <span className="plugin-bar-icon" aria-hidden="true">
           <Given item={item} what="its bar item's icon">
             {item.icon}
@@ -68,7 +77,7 @@ function Row({ item, close }: { item: BarItem; close: () => void }) {
               key={line.id}
               className="plugin-bar-line"
               title={line.title || undefined}
-              disabled={!barStep(line)}
+              disabled={!stepOf(line)}
               aria-pressed={line.checked || undefined}
               onClick={() => {
                 close()
@@ -100,7 +109,10 @@ export function PluginBarButton() {
     if (!open || !button.current) return
     const place = () => {
       const rect = button.current?.getBoundingClientRect()
-      if (rect) setAt({ left: rect.right + 10, bottom: Math.max(8, window.innerHeight - rect.bottom) })
+      if (!rect) return
+      // Kept inside a narrow window, as the rail's own menu is.
+      const width = list.current?.offsetWidth || 240
+      setAt({ left: Math.max(8, Math.min(rect.right + 10, window.innerWidth - width - 8)), bottom: Math.max(8, window.innerHeight - rect.bottom) })
     }
     place()
     window.addEventListener('resize', place)
@@ -108,14 +120,15 @@ export function PluginBarButton() {
   }, [open])
   useEffect(() => {
     if (!open) return
+    // A plugin's own menu or dialog opens outside the list; a press or a key there is its own, not the list's.
+    const inOverlay = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-radix-popper-content-wrapper], [role="dialog"]')
     const away = (event: PointerEvent) => {
       const target = event.target as Node
-      // A plugin's own menu or dialog opens outside the list; a press there is not a press away.
-      if (list.current?.contains(target) || button.current?.contains(target) || (target instanceof Element && target.closest('[data-radix-popper-content-wrapper], [role="dialog"]'))) return
+      if (list.current?.contains(target) || button.current?.contains(target) || inOverlay(target)) return
       setOpen(false)
     }
     const key = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.key !== 'Escape' || event.defaultPrevented || inOverlay(event.target)) return
       setOpen(false)
       button.current?.focus()
     }
@@ -136,7 +149,7 @@ export function PluginBarButton() {
       </button>
       <div ref={list} className="plugin-bar-list" role="group" aria-label={t('Plugin items')} hidden={!open} style={at ? { left: at.left, bottom: at.bottom } : undefined}>
         {items.map(item => (
-          <Row key={item.key} item={item} close={() => setOpen(false)} />
+          <Row key={item.key} item={item} shown={open} close={() => setOpen(false)} />
         ))}
       </div>
     </>

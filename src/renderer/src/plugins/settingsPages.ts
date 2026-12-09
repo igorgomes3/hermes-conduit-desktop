@@ -81,3 +81,16 @@ let asks = 0
 export function openPluginSettings(target: PluginSettingsTarget): void {
   $pluginSettingsRequest.set({ ...target, n: ++asks })
 }
+
+/**
+ * The page the waiting ask opens, taken once: Settings is drawn afresh on every return to it and must not open the
+ * page again. An ask that names a plugin with no page is dropped too, or the page would open by itself whenever that
+ * plugin next registered one.
+ */
+export function takePluginSettingsRequest(entries: readonly PluginSettingsEntry[]): { key: string; sub: string } | null {
+  const ask = $pluginSettingsRequest.get()
+  if (!ask) return null
+  $pluginSettingsRequest.set(null)
+  const entry = entryFor(entries, ask)
+  return entry ? { key: entry.key, sub: ask.page } : null
+}

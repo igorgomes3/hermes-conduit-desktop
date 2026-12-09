@@ -6,6 +6,7 @@ import { language, t } from '@shared/i18n'
 import { GatewayError, gateway } from '../gateway'
 import { askedQuestionsForCall } from '../state/askedForCalls'
 import { stopReading } from '../state/readAloud'
+import { rebaseRequestCount, rebaseSideChatRequest } from '../state/sideChatRequest'
 import type { TranscriptItem } from '../state/transcript'
 import {
   DATA_CHANNEL,
@@ -235,7 +236,13 @@ export function GptLiveCall({
   const live = useRef({ running, turnsDone, lastReply, onSay, chatId, sideChatId, requestChatId, requests })
   live.current = { running, turnsDone, lastReply, onSay, chatId, sideChatId, requestChatId, requests }
   // A side chat's first request makes its session: its watch, if the call asked for one, starts then.
-  useEffect(() => void syncWork(), [requestChatId])
+  // The chat the requests run in, as it was last drawn: a request sent before the side chat was decided took the
+  // home chat's turn count, while the chat it went into is the one its reply is matched against (issue 1501).
+  const requestChatDrawn = useRef(requestChatId)
+  useEffect(() => {
+    rebaseSideChatRequest(requestChatDrawn, requestChatId, active.current, live.current.turnsDone)
+    void syncWork()
+  }, [requestChatId])
   // Requests the model was told about, so each is told once.
   const told = useRef(new Set<string>())
   // The call's finished turns, kept with the chat when it ends.
@@ -913,6 +920,9 @@ export function GptLiveCall({
       current.started = true
       return
     }
+    // The side chat was decided in this commit while its id is still to come: its own count is the request's to keep.
+    // No early return: the count now matches the baseline, so the check below leaves the request waiting.
+    rebaseRequestCount(current, turnsDone)
     if (turnsDone !== current.from) {
       active.current = null
       chatRequest.current = null

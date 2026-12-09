@@ -8,6 +8,7 @@ import { stopReading } from '../state/readAloud'
 import type { TranscriptItem } from '../state/transcript'
 import { gateway } from '../gateway'
 import { askedQuestionsForCall } from '../state/askedForCalls'
+import { rebaseRequestCount, rebaseSideChatRequest } from '../state/sideChatRequest'
 import { PERSONALITY_PATH, NO_REPLY, personaText, replyPrompt, withProfile } from '../state/gptLive'
 import { FUNCTION_TOOLS, audioAppend, decode, pcmSamples, responseCreate, textTurn } from '../state/grokLive'
 import { CallGap, gapNote, playDropCue } from '../state/callGap'
@@ -300,7 +301,13 @@ export function LocalLiveCall({
   const live = useRef({ items, running, turnsDone, lastReply, onSay, onCorrected, chatId, sideChatId, requestChatId, requests, liveId })
   live.current = { items, running, turnsDone, lastReply, onSay, onCorrected, chatId, sideChatId, requestChatId, requests, liveId }
   // A side chat's first request makes its session: its watch, if the call asked for one, starts then.
-  useEffect(() => void syncWork(), [requestChatId])
+  // The chat the requests run in, as it was last drawn: a request sent before the side chat was decided took the
+  // home chat's turn count, while the chat it went into is the one its reply is matched against (issue 1501).
+  const requestChatDrawn = useRef(requestChatId)
+  useEffect(() => {
+    rebaseSideChatRequest(requestChatDrawn, requestChatId, active.current, live.current.turnsDone)
+    void syncWork()
+  }, [requestChatId])
   // The call's finished turns, kept with the chat when it ends.
   const record = useRef<CallTurn[]>([])
   const callId = useRef(resume?.callId ?? newCallId())
@@ -1064,6 +1071,9 @@ export function LocalLiveCall({
       current.started = true
       return
     }
+    // The side chat was decided in this commit while its id is still to come: its own count is the request's to keep.
+    // No early return: the count now matches the baseline, and the never-started watchdog below stays armed.
+    rebaseRequestCount(current, turnsDone)
     if (turnsDone !== current.from) {
       active.current = null
       chatRequest.current = null

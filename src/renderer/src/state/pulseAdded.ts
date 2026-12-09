@@ -94,10 +94,10 @@ const attributesIn = (body: string) => {
 
 /**
  * `line` without a Pulse line written among its words, which the reply draws as the line too (issue 1485): one
- * in a code span, or one this app wouldn't draw as the line, stays.
+ * in a code span, on a line indented into a code block, or one this app wouldn't draw as the line, stays.
  */
 export function withoutPulseAddedAmongWords(line: string): string {
-  if (!line.includes('::conduit-pulse{')) return line
+  if (!line.includes('::conduit-pulse{') || /^(?: {4}|\t)/.test(line)) return line
   return line.replace(PULSE_AMONG_WORDS, (whole: string, before: string, body: string, index: number) => {
     const ticks = (line.slice(0, index).match(/`/g) ?? []).length
     if (ticks % 2 === 1 && line.indexOf('`', index) >= 0) return whole

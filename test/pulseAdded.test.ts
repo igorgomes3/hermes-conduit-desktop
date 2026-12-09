@@ -75,6 +75,8 @@ describe('the line for something added to Pulse (phone issue 4193)', () => {
     expect(previewText('On it. ::conduit-pu…')).toBe('On it.')
     // Among a line's words the chat draws it as the line, so Copy leaves it out too.
     expect(withoutBoardLines('On it. ::conduit-pulse{id="12" at="1796720400"} More soon.')).toBe('On it. More soon.')
+    // Indented into a code block, it is an example and Copy keeps it (#1497 review).
+    expect(withoutBoardLines('Like this:\n\n    ::conduit-pulse{error="past"}')).toBe('Like this:\n\n    ::conduit-pulse{error="past"}')
     expect(withoutBoardLines('Write `::conduit-pulse{error="past"}` to say so')).toBe('Write `::conduit-pulse{error="past"}` to say so')
     expect(withoutBoardLines('See ::conduit-pulse{id="x" at="1"} here')).toBe('See ::conduit-pulse{id="x" at="1"} here')
     // A copied attribute name in capitals is drawn as a card, so it stays in what's copied.

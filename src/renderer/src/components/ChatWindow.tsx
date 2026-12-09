@@ -704,7 +704,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
         : t('The chat didn’t open. Try again.'),
       'error'
     )
-  }, [windowId, profile, title, botTitle, host, botChat, notice, docked])
+  }, [windowId, profile, title, botTitle, host, botChat, notice, docked, request.lineageRoot])
   // A window's pin keeps it in front of every other window, other apps' too, remembered for its chat (issue 608).
   // Null until the window says, so a click before then (a window that opened kept on top) can't ask for what it already is.
   const [onTop, setOnTop] = useState<boolean | null>(null)

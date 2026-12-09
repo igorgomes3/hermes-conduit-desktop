@@ -205,6 +205,8 @@ const seen = new Set<string>()
 let sheet: HTMLStyleElement | null = null
 let observer: MutationObserver | null = null
 let pending = false
+/** Goes up at each stop, so a build that was out when plugins stopped writes nothing. */
+let runs = 0
 
 function collect(root: ParentNode): boolean {
   let grew = false
@@ -229,8 +231,11 @@ function schedule(): void {
   queueMicrotask(() => {
     pending = false
     if (!collect(document)) return
+    const run = runs
     void stylesFor(seen).then(
       css => {
+        // Stopped while this was building: the styles are not wanted any more.
+        if (run !== runs || !observer) return
         if (!sheet) {
           sheet = document.createElement('style')
           sheet.dataset.hermesPlugins = 'tailwind'
@@ -253,6 +258,7 @@ export function startPluginStyles(): void {
 
 /** Stops, and drops the styles: the last plugin was turned off. */
 export function stopPluginStyles(): void {
+  runs++
   observer?.disconnect()
   observer = null
   sheet?.remove()

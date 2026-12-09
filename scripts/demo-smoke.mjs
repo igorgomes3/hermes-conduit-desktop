@@ -145,6 +145,16 @@ await check('its page draws, styled, and answers a click', async () => {
 })
 await check("its settings page is in Settings, drawn with Hermes Desktop's own controls", async () => {
   await rail('Settings')
+  // By the Settings button on its row, then by its place in the sidebar.
+  await page.getByRole('button', { name: 'Skills & tools' }).first().click()
+  await page.getByRole('tab', { name: 'Plugins' }).first().click()
+  await page.locator('.hp-row-settings').first().click()
+  await page.locator('[data-tide-settings]').waitFor()
+  // The row's ask was taken once: coming back to Settings doesn't open the plugin's page again.
+  await rail('Chats')
+  await rail('Settings')
+  await page.getByRole('heading', { name: 'Skills & tools' }).waitFor()
+  if (await page.locator('[data-tide-settings]').count()) throw new Error("coming back to Settings opened the plugin's page again")
   await page.locator('[data-plugin-settings-nav]').getByRole('button', { name: 'Tide Table' }).click()
   await page.locator('[data-tide-settings]').waitFor()
   await page.getByRole('switch', { name: 'Tide alerts' }).click()

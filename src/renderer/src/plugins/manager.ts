@@ -21,6 +21,7 @@ import { namedImports, rewriteImports } from './imports'
 import { $contributions } from './contributions'
 import { createPluginContext } from './registry'
 import * as sdk from './sdk'
+import { $pluginSettingsRequest } from './settingsPages'
 
 export interface PluginRecord {
   host: string
@@ -107,7 +108,15 @@ let reactShims: Record<string, string> | null = null
 
 /** Hermes Desktop's own controls (plugins/controls.ts), fetched with the first plugin and kept. */
 let controls: Promise<Record<string, unknown>> | null = null
-export const loadControls = (): Promise<Record<string, unknown>> => (controls ??= import('./controls').then(module => ({ ...module })))
+export const loadControls = (): Promise<Record<string, unknown>> =>
+  (controls ??= import('./controls').then(
+    module => ({ ...module }),
+    error => {
+      // A load that failed once is tried again by the next plugin.
+      controls = null
+      throw error
+    }
+  ))
 
 /**
  * The kit a plugin gets: Conduit's, Hermes Desktop's own controls over it
@@ -361,4 +370,6 @@ export function unloadAllPlugins(): void {
   $plugins.set([])
   $pluginsServed.set(null)
   servedHost = null
+  // An ask for a plugin's settings page that nothing answered was for this dashboard's plugins.
+  $pluginSettingsRequest.set(null)
 }

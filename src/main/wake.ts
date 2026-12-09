@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { IPC, type WakeListenerState, type WakeModelChoice, type WakeModelsState } from '../shared/ipc'
 import { WAKE_MODEL_SCHEME, wakeModelFolder, wakeModelKeyOf, wakeModelUrl } from '../shared/wakeModel'
 import { WakeModels } from './wakeModels'
+import { listeningPhrases, wakeOwner, type WakeWant } from './wakeWants'
 
 /** The model's scheme, registered with the page scheme's before the app is ready: the listener's worker fetches it from a page of another origin. */
 export const WAKE_MODEL_PRIVILEGES: Electron.CustomScheme = {
@@ -19,19 +20,30 @@ export const WAKE_MODEL_PRIVILEGES: Electron.CustomScheme = {
 
 type Report = { kind: 'heard'; index: number } | { kind: 'listening' } | { kind: 'failed'; error: string }
 
-export function registerWake(mainWindow: () => BrowserWindow | null): { isListener: (window: BrowserWindow) => boolean } {
+export function registerWake(): { isListener: (window: BrowserWindow) => boolean } {
   const models = new WakeModels(join(app.getPath('userData'), 'wake-model'), url => net.fetch(url, { cache: 'no-store' }))
   let choices: WakeModelChoice[] | null = null
   let downloading: WakeModelsState['downloading'] = null
   let error: string | undefined
   let abort: AbortController | null = null
   let listener: BrowserWindow | null = null
+  /** What each window asked to wake to, in the order they asked (issue #1480). */
+  const wants = new Map<number, WakeWant<WebContents>>()
+  const watched = new Set<number>()
+  /** What the one listener hears: every window's phrases, each once. */
   let phrases: string[] | null = null
   let heardState: WakeListenerState = { state: 'off' }
 
+  /**
+   * The model's and the listener's state, to every window that can show it: a
+   * dashboard window's Settings page shows the wake phrase too (issue #1480).
+   * Never the listener's own page, which only reads phrases and reports back.
+   */
   const send = (channel: string, value: unknown) => {
-    const window = mainWindow()
-    if (window && !window.isDestroyed()) window.webContents.send(channel, value)
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (window === listener || window.isDestroyed() || window.webContents.isDestroyed()) continue
+      window.webContents.send(channel, value)
+    }
   }
   /** The folder the listener's engine keeps the installed model in, or null without one. */
   const copy = async () => {
@@ -96,12 +108,34 @@ export function registerWake(mainWindow: () => BrowserWindow | null): { isListen
     await changed()
   })
 
-  ipcMain.on(IPC.wakeListen, (_event, value: unknown) => {
-    const next = Array.isArray(value) ? value.filter((p): p is string => typeof p === 'string') : null
-    phrases = next?.length ? next : null
+  /** What the one listener should hear now: started, re-sent, or stopped when no window asks (issue #1480). */
+  const listen = () => {
+    const asking = listeningPhrases([...wants.values()])
+    phrases = asking.length ? asking : null
     if (!phrases) return stopListener()
     if (listener && !listener.isDestroyed()) listener.webContents.send(IPC.wakePhrases, phrases)
     else startListener()
+  }
+
+  ipcMain.on(IPC.wakeListen, (event, value: unknown) => {
+    const page = event.sender
+    if (page.isDestroyed()) return
+    const next = Array.isArray(value) ? value.filter((p): p is string => typeof p === 'string') : null
+    if (next?.length) {
+      wants.set(page.id, { page, phrases: next })
+      // A window that goes away takes its phrases with it; the others keep listening.
+      if (!watched.has(page.id)) {
+        watched.add(page.id)
+        page.once('destroyed', () => {
+          watched.delete(page.id)
+          if (wants.get(page.id)?.page === page) {
+            wants.delete(page.id)
+            listen()
+          }
+        })
+      }
+    } else wants.delete(page.id)
+    listen()
   })
 
   const fromListener = (sender: WebContents) => !!listener && !listener.isDestroyed() && sender === listener.webContents
@@ -128,8 +162,13 @@ export function registerWake(mainWindow: () => BrowserWindow | null): { isListen
 
   ipcMain.on(IPC.wakeReport, (event, report: Report) => {
     if (!fromListener(event.sender)) return
-    if (report.kind === 'heard' && Number.isInteger(report.index)) send(IPC.wakeHeard, report.index)
-    else if (report.kind === 'listening') listenerState({ state: 'listening' })
+    if (report.kind === 'heard' && Number.isInteger(report.index)) {
+      // The phrase goes back to the window that asked for it, with its own index (issue #1480).
+      const focused = BrowserWindow.getFocusedWindow()
+      const focusedId = focused && !focused.isDestroyed() ? focused.webContents.id : null
+      const heard = wakeOwner([...wants.values()], report.index, focusedId)
+      if (heard && !heard.page.isDestroyed()) heard.page.send(IPC.wakeHeard, heard.index)
+    } else if (report.kind === 'listening') listenerState({ state: 'listening' })
     else if (report.kind === 'failed') {
       listenerState({ state: 'failed', error: String(report.error) })
       stopListener(false)

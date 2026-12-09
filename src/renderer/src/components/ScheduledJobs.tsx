@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { locale, t } from '@shared/i18n'
 import type { Bot } from '../state/bots'
 import {
@@ -170,9 +170,30 @@ export function ScheduledJobs({ bots, connected, profile, onProfile, tiles = [],
     else if (action === 'trigger') setNote(t('{name} is running. Its run shows in its history in a moment.', { name: displayName(job) }))
   }
 
+  /**
+   * The confirmation this page has up, if any. `DialogHost` sits outside the Shell that remounts this
+   * page on a dashboard switch, so an open dialog would outlive the page that asked it; a late answer
+   * would then dispatch the job's `DELETE` unpinned, at the dashboard now shown, where its id is a 404
+   * and the failure lands on the unmounted page (issue 1458). So the dialog dies with the page, as
+   * `dialogs.ts` asks of every question (#1241, #1295, #1322, #1359).
+   */
+  const asking = useRef<AbortController | null>(null)
+  useEffect(() => () => asking.current?.abort(), [])
+  /** `ask` with this page's signal: the promise answers false if the page went away first. */
+  const confirm = async (text: string, options: { confirm?: string; destructive?: boolean } = {}) => {
+    asking.current?.abort()
+    const mine = new AbortController()
+    asking.current = mine
+    try {
+      return await ask(text, { ...options, signal: mine.signal })
+    } finally {
+      if (asking.current === mine) asking.current = null
+    }
+  }
+
   async function remove(job: CronJob) {
     const detail = t("This removes {name} from Hermes, so it won't run again. Chats from its past runs are kept.", { name: displayName(job) })
-    if (!(await ask(`${t('Delete scheduled job?')}\n\n${detail}`, { confirm: t('Delete'), destructive: true }))) return
+    if (!(await confirm(`${t('Delete scheduled job?')}\n\n${detail}`, { confirm: t('Delete'), destructive: true }))) return
     setNote(null)
     const failure = await cron.remove(job)
     if (failure) {

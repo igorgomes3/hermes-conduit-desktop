@@ -80,6 +80,27 @@ export function KanbanBoard({ connected, bots: ownBots, tiles = [], hostBadge, s
   const menuFit = useFittedMenu(menu)
   const lanesRef = useRef<HTMLDivElement | null>(null)
 
+  /**
+   * The confirmation this page has up, if any. `DialogHost` sits outside the Shell that remounts this page
+   * on a dashboard switch, so an open dialog would outlive the page that asked it; answering it later
+   * would run the delete on neither board and swallow its failure on the unmounted page (issue 1458,
+   * the same shape as Settings in #1359). So the dialog dies with the page, as `dialogs.ts` asks of
+   * every question (#1241, #1295, #1322).
+   */
+  const asking = useRef<AbortController | null>(null)
+  useEffect(() => () => asking.current?.abort(), [])
+  /** `ask` with this page's signal: the promise answers false if the page went away first. */
+  const confirm = async (text: string, options: { confirm?: string; destructive?: boolean } = {}) => {
+    asking.current?.abort()
+    const mine = new AbortController()
+    asking.current = mine
+    try {
+      return await ask(text, { ...options, signal: mine.signal })
+    } finally {
+      if (asking.current === mine) asking.current = null
+    }
+  }
+
   // Assigned to: anyone, one person, or nobody.
   const [who, setWho] = useState(ANYONE)
   // Empty lanes opened from the strip or the Lanes menu; the rest stay folded until a card lands in them. An open
@@ -238,7 +259,7 @@ export function KanbanBoard({ connected, bots: ownBots, tiles = [], hostBadge, s
   }
 
   async function remove(task: KanbanTask) {
-    if (!(await ask(`${t('Delete task?')}\n\n${t('This removes {title} from the board for good.', { title: task.title })}`, { confirm: t('Delete'), destructive: true }))) return
+    if (!(await confirm(`${t('Delete task?')}\n\n${t('This removes {title} from the board for good.', { title: task.title })}`, { confirm: t('Delete'), destructive: true }))) return
     setNote(null)
     try {
       await kanban.remove(task)
@@ -717,6 +738,25 @@ export function TaskPanel({
   // The panel's tabs: Details first; Comments, Runs and Activity each a tab of their own.
   const [tab, setTab] = useState<'details' | 'comments' | 'runs' | 'activity'>('details')
   const [moreOpen, setMoreOpen] = useState(false)
+  /**
+   * The confirmation this panel has up, if any. It outlives the board it asks about on a dashboard
+   * switch (the `DialogHost` sits outside the keyed `Shell`), so a late answer would delete on the
+   * dashboard now shown and its failure would land on the unmounted board (issue 1458). So the
+   * dialog dies with the panel, as `dialogs.ts` asks of every question (#1241, #1295, #1322).
+   */
+  const asking = useRef<AbortController | null>(null)
+  useEffect(() => () => asking.current?.abort(), [])
+  /** `ask` with this panel's signal: the promise answers false if the panel went away first. */
+  const confirm = async (text: string, options: { confirm?: string; destructive?: boolean } = {}) => {
+    asking.current?.abort()
+    const mine = new AbortController()
+    asking.current = mine
+    try {
+      return await ask(text, { ...options, signal: mine.signal })
+    } finally {
+      if (asking.current === mine) asking.current = null
+    }
+  }
   const shown = task ?? detail?.task ?? null
   // The last live batch that touched this task or a child; an unrelated batch keeps it, so it reads nothing again.
   const lastTouched = useRef(0)
@@ -886,7 +926,7 @@ export function TaskPanel({
                 className="danger"
                 disabled={busy}
                 onClick={async () => {
-                  if (await ask(`${t('Delete task?')}\n\n${t('This removes {title} from the board for good.', { title: shown.title })}`, { confirm: t('Delete'), destructive: true })) void run(onDelete)
+                  if (await confirm(`${t('Delete task?')}\n\n${t('This removes {title} from the board for good.', { title: shown.title })}`, { confirm: t('Delete'), destructive: true })) void run(onDelete)
                 }}
               >
                 {t('Delete…')}

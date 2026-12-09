@@ -106,6 +106,30 @@ describe('a call ringing on this computer', () => {
     expect(onAnswer).toHaveBeenCalledOnce()
   })
 
+  it('asks for another once the system put the first away and the window is left again', () => {
+    focused = false
+    const { onAnswer, onDecline } = mount()
+    expect(shown).toHaveLength(1)
+    act(() => press({ id: 'r1', what: 'gone' }))
+    expect(onAnswer).not.toHaveBeenCalled()
+    expect(onDecline).not.toHaveBeenCalled()
+    expect(showWindow).not.toHaveBeenCalled()
+    act(() => void window.dispatchEvent(new Event('blur')))
+    expect(shown).toHaveLength(2)
+  })
+
+  it("shows the notification again once the chat's name is known", () => {
+    focused = false
+    mount({ chat: '' })
+    expect(shown.map(n => n.chat)).toEqual([''])
+    act(() => root!.render(createElement(IncomingCall as never, { ring, bot, chat: 'Trip to Lisbon', onAnswer: () => {}, onDecline: () => {} } as never)))
+    expect(closed).toEqual(['r1'])
+    expect(shown.map(n => n.chat)).toEqual(['', 'Trip to Lisbon'])
+    // The same name again changes nothing.
+    act(() => root!.render(createElement(IncomingCall as never, { ring, bot, chat: 'Trip to Lisbon', onAnswer: () => {}, onDecline: () => {} } as never)))
+    expect(shown).toHaveLength(2)
+  })
+
   it('takes its notification down when the ring settles', () => {
     focused = false
     mount()

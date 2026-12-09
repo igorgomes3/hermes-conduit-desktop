@@ -1068,12 +1068,19 @@ function registerIpc(): void {
     const notice = callNoticeFrom(raw)
     const sender = event.sender
     if (!notice) return
-    callNotices.show(notice, action => {
-      if (!sender.isDestroyed()) sender.send(IPC.callNoticeAction, action)
-    })
+    const made = callNotices.show(
+      notice,
+      action => {
+        if (!sender.isDestroyed()) sender.send(IPC.callNoticeAction, action)
+      },
+      sender.id
+    )
+    // A window closed while its call rings runs no cleanup: its notification goes with it, never left with dead
+    // buttons. Only the page whose ask made it: another window ringing the same call leaves it alone.
+    if (made) sender.once('destroyed', () => callNotices.close(notice.id, sender.id))
   })
-  ipcMain.on(IPC.callNoticeClose, (_event, id: unknown) => {
-    if (typeof id === 'string') callNotices.close(id)
+  ipcMain.on(IPC.callNoticeClose, (event, id: unknown) => {
+    if (typeof id === 'string') callNotices.close(id, event.sender.id)
   })
   ipcMain.on(IPC.language, event => {
     const choice = languageChoice()

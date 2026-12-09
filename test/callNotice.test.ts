@@ -72,6 +72,50 @@ describe("a call's system notification", () => {
     expect(made[1]!.close).toHaveBeenCalledOnce()
   })
 
+  it('tells the page when it goes away unanswered, and takes no other index for an answer', () => {
+    const { made, make } = fake()
+    const notices = new CallNotices(make, 'darwin')
+    const tell = vi.fn()
+    notices.show(notice, tell)
+    made[0]!.listeners.action!({}, 2)
+    made[0]!.listeners.action!({}, undefined)
+    expect(tell).not.toHaveBeenCalled()
+    made[0]!.listeners.close!()
+    expect(tell.mock.calls).toEqual([[{ id: 'ring-1', what: 'gone' }]])
+    // Gone, so the same ring can have another.
+    notices.show(notice, tell)
+    expect(made).toHaveLength(2)
+    // One taken down by the page tells nothing when the system then reports it closed.
+    notices.close('ring-1')
+    made[1]!.listeners.close!()
+    expect(tell).toHaveBeenCalledOnce()
+  })
+
+  it('belongs to the window whose ask made it: a second window ringing the same call neither owns nor closes it', () => {
+    const { made, make } = fake()
+    const notices = new CallNotices(make, 'darwin')
+    const first = vi.fn()
+    const second = vi.fn()
+    expect(notices.show(notice, first, 1)).toBe(true)
+    // The second window's ask makes nothing, and it is told so, so it doesn't count one as up.
+    expect(notices.show(notice, second, 2)).toBe(false)
+    expect(made).toHaveLength(1)
+    expect(second.mock.calls).toEqual([[{ id: 'ring-1', what: 'gone' }]])
+    // The second window closing, or showing again for a late chat name, leaves the first's alone.
+    notices.close('ring-1', 2)
+    expect(made[0]!.close).not.toHaveBeenCalled()
+    made[0]!.listeners.action!({}, 0)
+    expect(first.mock.calls).toEqual([[{ id: 'ring-1', what: 'answer' }]])
+    expect(second).toHaveBeenCalledOnce()
+
+    // The owner's window closing takes it down, and then the other window's ask makes one of its own.
+    expect(notices.show(notice, first, 1)).toBe(true)
+    notices.close('ring-1', 1)
+    expect(made[1]!.close).toHaveBeenCalledOnce()
+    expect(notices.show(notice, second, 2)).toBe(true)
+    expect(made).toHaveLength(3)
+  })
+
   it('shows nothing where the system has no notifications', () => {
     const notices = new CallNotices(() => null, 'linux')
     const tell = vi.fn()

@@ -61,6 +61,24 @@ describe('a call that ends with no duration of its own', () => {
   })
 })
 
+describe('a stopped turn', () => {
+  it.each(['message.interrupted', 'session.interrupted'])('%s: a call running a second or more keeps its time, a shorter one none', type => {
+    vi.useFakeTimers()
+    vi.setSystemTime(10_000)
+    let state = applyEvent(emptyTranscript, { type: 'message.start' })
+    state = applyEvent(state, { type: 'tool.start', payload: { tool_id: 'long', name: 'terminal' } })
+    vi.setSystemTime(17_500)
+    state = applyEvent(state, { type: 'tool.start', payload: { tool_id: 'short', name: 'terminal' } })
+    vi.setSystemTime(18_000)
+    state = applyEvent(state, { type, payload: {} })
+    const call = (id: string) => state.items.find(i => i.kind === 'tool' && i.toolId === id) as { status: string; durationS?: number }
+    expect(call('long')).toMatchObject({ status: 'done', durationS: 8 })
+    expect(call('short').status).toBe('done')
+    expect(call('short').durationS).toBeUndefined()
+    expect(state.turnAt).toBeUndefined()
+  })
+})
+
 describe('what the counts start from', () => {
   const tool = (key: string, at?: number, durationS?: number): TranscriptItem => ({ kind: 'tool', key, toolId: key, name: 'terminal', status: 'done', at, durationS })
   const thought = (key: string, at?: number, durationS?: number): TranscriptItem => ({ kind: 'thinking', key, text: 'hmm', streaming: false, at, durationS })

@@ -6,7 +6,9 @@
  *
  * The page asks for it while its ring isn't in front and takes it down when
  * the ring settles; a button or a click comes back to the page that asked,
- * which answers or declines as its banner does. The buttons are the Mac's
+ * which answers or declines as its banner does. One the system puts away
+ * unanswered is told too, so the page can ask again (the Mac and Windows:
+ * Linux reports no close, so one dismissed there stays gone for that ring). The buttons are the Mac's
  * and Windows'; elsewhere a click still opens the window on the banner.
  */
 import type { CallNotice, CallNoticeAction } from '../shared/ipc'
@@ -22,7 +24,7 @@ export interface NoticeOptions {
 }
 
 export interface SystemNotice {
-  on(event: 'click', listener: () => void): unknown
+  on(event: 'click' | 'close', listener: () => void): unknown
   on(event: 'action', listener: (event: unknown, index: number) => void): unknown
   show(): void
   close(): void
@@ -56,38 +58,57 @@ export function callNoticeFrom(raw: unknown): CallNotice | null {
 }
 
 export class CallNotices {
-  private readonly shown = new Map<string, SystemNotice>()
+  /** Each ring's one notification, and the page it belongs to: the one whose ask made it. */
+  private readonly shown = new Map<string, { made: SystemNotice; owner: number }>()
 
   constructor(
     private readonly make: (options: NoticeOptions) => SystemNotice | null,
     private readonly platform: string = process.platform
   ) {}
 
-  /** Shows a ring's notification, once: `tell` reaches the page that asked. */
-  show(notice: CallNotice, tell: (action: CallNoticeAction) => void): void {
-    if (!notice.id || this.shown.has(notice.id)) return
+  /**
+   * Shows a ring's notification, once: `tell` reaches the page that asked, its `owner`. True when this ask made
+   * it. A second window ringing the same call asks too: its ask makes nothing and it is told so (`gone`), so it
+   * never takes the notification for its own, and asks again once the first window's is down.
+   */
+  show(notice: CallNotice, tell: (action: CallNoticeAction) => void, owner = 0): boolean {
+    if (!notice.id) return false
+    const up = this.shown.get(notice.id)
+    if (up) {
+      if (up.owner !== owner) tell({ id: notice.id, what: 'gone' })
+      return false
+    }
     const made = this.make(noticeOptions(notice, this.platform))
-    if (!made) return
-    this.shown.set(notice.id, made)
-    let told = false
+    if (!made) return false
+    this.shown.set(notice.id, { made, owner })
+    // Being the one shown under its id is what makes it tell once: the first word takes it out.
     const once = (what: CallNoticeAction['what']) => {
-      if (told || this.shown.get(notice.id) !== made) return
-      told = true
+      if (this.shown.get(notice.id)?.made !== made) return
       this.shown.delete(notice.id)
       tell({ id: notice.id, what })
     }
-    made.on('action', (_event, index) => once(index === 0 ? 'answer' : 'decline'))
+    // Only its two buttons answer: any other index is no answer at all, never a decline.
+    made.on('action', (_event, index) => {
+      if (index === 0) once('answer')
+      else if (index === 1) once('decline')
+    })
     made.on('click', () => once('open'))
-    // Swept away without an answer, it tells nothing: the banner rings on in the window.
+    // Swept away, or put away by the system, without an answer: the page hears it is gone, so the ring, still
+    // ringing in the window, can ask for another the next time the window is left.
+    made.on('close', () => once('gone'))
     made.show()
+    return true
   }
 
-  /** Takes a ring's notification down: answered, declined, missed or settled elsewhere. */
-  close(id: string): void {
-    const made = this.shown.get(id)
-    if (!made) return
+  /**
+   * Takes a ring's notification down: answered, declined, missed or settled elsewhere. With an `owner`, only
+   * that page's own: another window ringing the same call can't take down one it didn't make.
+   */
+  close(id: string, owner?: number): void {
+    const up = this.shown.get(id)
+    if (!up || (owner !== undefined && up.owner !== owner)) return
     this.shown.delete(id)
-    made.close()
+    up.made.close()
   }
 
   closeAll(): void {

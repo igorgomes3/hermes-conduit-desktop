@@ -60,12 +60,14 @@ function useCallNotice(ring: Ring, chat: string, act: { answer: () => void; decl
   acts.current = act
   const words = useRef({ chat })
   words.current = { chat }
+  /** Shown with these words for the chat, while one is up. */
+  const shownWith = useRef<string | null>(null)
+  const reshow = useRef(() => {})
   useEffect(() => {
     const away = () => document.hidden || !document.hasFocus()
-    let shown = false
     const show = () => {
-      if (shown || !away()) return
-      shown = true
+      if (shownWith.current !== null || !away()) return
+      shownWith.current = words.current.chat
       window.conduit.callNotice.show({
         id: ring.id,
         title: ringHeading(ring),
@@ -78,11 +80,19 @@ function useCallNotice(ring: Ring, chat: string, act: { answer: () => void; decl
     const off = window.conduit.callNotice.onAction(action => {
       if (action.id !== ring.id) return
       // Its notification is gone with the press: one left behind later is a new one.
-      shown = false
+      shownWith.current = null
       if (action.what === 'answer') acts.current.answer()
       else if (action.what === 'decline') acts.current.decline()
-      else window.conduit.window.show()
+      else if (action.what === 'open') window.conduit.window.show()
+      // Gone unanswered: nothing to do now, and the next time the window is left it is asked for again.
     })
+    // The chat's name came in after the notification went up (the chat list still loading): shown again with it.
+    reshow.current = () => {
+      if (shownWith.current === null || shownWith.current === words.current.chat) return
+      window.conduit.callNotice.close(ring.id)
+      shownWith.current = null
+      show()
+    }
     show()
     window.addEventListener('blur', show)
     document.addEventListener('visibilitychange', show)
@@ -91,8 +101,10 @@ function useCallNotice(ring: Ring, chat: string, act: { answer: () => void; decl
       window.removeEventListener('blur', show)
       document.removeEventListener('visibilitychange', show)
       window.conduit.callNotice.close(ring.id)
+      shownWith.current = null
     }
   }, [ring.id])
+  useEffect(() => reshow.current(), [chat])
 }
 
 export function IncomingCall({

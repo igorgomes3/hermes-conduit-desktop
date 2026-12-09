@@ -1052,8 +1052,8 @@ export interface CallNotice {
   decline: string
 }
 
-/** What was done on a call's notification: a button, or a click on it (which opens the window on the banner). */
+/** What was done on a call's notification: a button, a click on it (which opens the window on the banner), or it went away unanswered. */
 export interface CallNoticeAction {
   id: string
-  what: 'answer' | 'decline' | 'open'
+  what: 'answer' | 'decline' | 'open' | 'gone'
 }

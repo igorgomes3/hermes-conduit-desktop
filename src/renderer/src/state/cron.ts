@@ -732,7 +732,9 @@ export const supportsInboxDelivery = (version: string | undefined): boolean => s
  */
 export function withInboxTarget(targets: DeliveryTarget[], available: boolean): DeliveryTarget[] {
   if (!available || targets.some(target => target.id === INBOX_TARGET)) return targets
-  const after = targets.findIndex(target => target.id === 'local') + 1
+  // Without a Save only row to follow, it goes last.
+  const local = targets.findIndex(target => target.id === 'local')
+  const after = local < 0 ? targets.length : local + 1
   return [...targets.slice(0, after), { id: INBOX_TARGET, name: INBOX_TARGET, homeTargetSet: true }, ...targets.slice(after)]
 }
 
@@ -748,8 +750,16 @@ export function deliveryChoices(targets: DeliveryTarget[], current: string, runs
   return [...listed, { id: current, name: current, homeTargetSet: true }]
 }
 
-/** A job's `deliver` once it runs a script only: the Inbox can't take it, so it's saved only. */
-export const deliverFor = (deliver: string, runsAgent: boolean): string => (!runsAgent && deliver === INBOX_TARGET ? 'local' : deliver)
+/**
+ * A job's `deliver` once it runs a script only: the Inbox can't take it, so it's saved only.
+ * `deliver` can name several targets ("inbox,telegram"): the others stay.
+ */
+export function deliverFor(deliver: string, runsAgent: boolean): string {
+  if (runsAgent) return deliver
+  const parts = deliver.split(',').map(part => part.trim()).filter(Boolean)
+  if (!parts.some(part => part.toLowerCase() === INBOX_TARGET)) return deliver
+  return parts.filter(part => part.toLowerCase() !== INBOX_TARGET).join(',') || 'local'
+}
 
 export function deliveryTitle(id: string, name?: string): string {
   if (id === 'local') return t('Save only')

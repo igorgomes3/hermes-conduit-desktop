@@ -284,6 +284,8 @@ describe('the scheduled-job editor', () => {
     const listed = [...targets, { id: 'inbox', name: 'Inbox', homeTargetSet: true }]
     expect(withInboxTarget(listed, true)).toBe(listed)
     expect(deliveryTitle('inbox', 'inbox')).toBe('Inbox')
+    // Without a Save only row to follow, it goes last.
+    expect(withInboxTarget([targets[1]!], true).map(c => c.id)).toEqual(['telegram', 'inbox'])
     expect(supportsInboxDelivery('1.0.0')).toBe(true)
     expect(supportsInboxDelivery('1.2.0-canary')).toBe(true)
     expect(supportsInboxDelivery('0.23.6')).toBe(false)
@@ -299,5 +301,9 @@ describe('the scheduled-job editor', () => {
     expect(deliverFor('inbox', false)).toBe('local')
     expect(deliverFor('inbox', true)).toBe('inbox')
     expect(deliverFor('telegram', false)).toBe('telegram')
+    // Among several targets, only the Inbox goes.
+    expect(deliverFor('inbox, telegram', false)).toBe('telegram')
+    expect(deliverFor('telegram,Inbox,discord', false)).toBe('telegram,discord')
+    expect(deliverFor('inbox,telegram', true)).toBe('inbox,telegram')
   })
 })

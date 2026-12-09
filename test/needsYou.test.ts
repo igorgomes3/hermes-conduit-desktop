@@ -11,7 +11,15 @@ import {
   waitingFromResponse,
   waitingPath,
   opensWork,
-  profileWaits
+  profileWaits,
+  isMissingList,
+  missingPollDelay,
+  WAITING_MISSING_POLL_MS,
+  WAITING_POLL_MS,
+  listAvailable,
+  waitingProfileNames,
+  applyWaitingProfileRead,
+  type WaitingRow
 } from '../src/renderer/src/state/needsYou'
 
 const request = (over: Partial<PendingRequest>): PendingRequest => ({ id: 'r', method: 'approval', sessionId: 's', params: {}, receivedAt: 0, ...over })
@@ -205,5 +213,97 @@ describe('the waiting list', () => {
     expect(block.indexOf('P6:')).toBeLessThan(block.indexOf('P5:'))
     expect(block).toContain('- P5: «Untimed»\n')
     expect(block).toContain('- P6: «Timed» A yes or no.')
+  })
+})
+
+describe('one profile failing must not blank the list', () => {
+  it('treats only 404 / Not Found as a missing list', () => {
+    expect(isMissingList('HTTP 404')).toBe(true)
+    expect(isMissingList('Not Found')).toBe(true)
+    expect(isMissingList('timeout')).toBe(false)
+    expect(isMissingList('500')).toBe(false)
+  })
+
+  it('asks a missing list again at a pace that doubles, up to ten minutes', () => {
+    expect(missingPollDelay(1)).toBe(WAITING_POLL_MS)
+    expect(missingPollDelay(2)).toBe(2 * WAITING_POLL_MS)
+    expect(missingPollDelay(3)).toBe(4 * WAITING_POLL_MS)
+    expect(missingPollDelay(40)).toBe(WAITING_MISSING_POLL_MS)
+    expect(missingPollDelay(0)).toBe(WAITING_POLL_MS)
+  })
+
+  it('counts the list available unless every profile is missing', () => {
+    expect(listAvailable(['op', 'lin'], new Set(['op']))).toBe(true)
+    expect(listAvailable(['op', 'lin'], new Set(['op', 'lin']))).toBe(false)
+    expect(listAvailable([], new Set())).toBe(true)
+  })
+
+  it('keeps successful profiles when one 404s (mixed read)', () => {
+    const byProfile = new Map<string, WaitingRow[]>()
+    const missing = new Set<string>()
+    const opRows = waitingFromResponse(
+      { questions: [{ id: 'P46', kind: 'proposal', status: 'open', text: 'Allow?', session_ids: ['op-chat'], actions: ['approve'] }] },
+      'op'
+    )
+    applyWaitingProfileRead('op', { ok: true, rows: opRows }, byProfile, missing)
+    applyWaitingProfileRead('broken', { ok: false, message: 'HTTP 404 Not Found' }, byProfile, missing)
+    applyWaitingProfileRead('lin', { ok: false, message: 'timeout' }, byProfile, missing)
+    // prior lin rows would stay; none set yet
+    expect([...missing]).toEqual(['broken'])
+    expect(listAvailable(['op', 'broken', 'lin'], missing)).toBe(true)
+    const merged = [...byProfile.values()].flat()
+    expect(merged.map(r => r.question?.id)).toEqual(['P46'])
+    // broken recovered later
+    applyWaitingProfileRead(
+      'broken',
+      {
+        ok: true,
+        rows: waitingFromResponse(
+          { questions: [{ id: 'P99', kind: 'proposal', status: 'open', text: 'Back', session_ids: ['b'], actions: ['approve'] }] },
+          'broken'
+        )
+      },
+      byProfile,
+      missing
+    )
+    expect(missing.has('broken')).toBe(false)
+    expect([...byProfile.keys()].sort()).toEqual(['broken', 'op'])
+  })
+})
+
+describe('archived chat still polls its bot', () => {
+  it('includes every roster bot even when no listed chat names it', () => {
+    // Bot Chat archived: list.rows empty for op, but roster still has op.
+    const names = waitingProfileNames([], [{ name: 'default' }, { name: 'op' }, { name: 'lin' }], [{ name: 'hidden-bot' }])
+    expect(names).toEqual(['', 'hidden-bot', 'lin', 'op'])
+  })
+
+  it('accepts hidden names as plain strings too', () => {
+    expect(waitingProfileNames([], [{ name: 'op' }], ['lin'])).toEqual(['lin', 'op'])
+  })
+
+  it('still lists an open ask whose session is archived (plugin payload unchanged)', () => {
+    // Desktop does not filter by chat archive; plugin still returns open questions
+    // for archived sessions (get_session returns them). Archive must not hide the ask.
+    const rows = waitingFromResponse(
+      {
+        questions: [
+          {
+            id: 'P46',
+            kind: 'proposal',
+            status: 'open',
+            text: 'Allow this Op Kanban chat Control on stud',
+            session_ids: ['archived-op-bot-chat'],
+            actions: ['approve', 'deny']
+          }
+        ]
+      },
+      'op'
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0].question?.id).toBe('P46')
+    expect(rows[0].sessionIds).toContain('archived-op-bot-chat')
+    // askedInChat still finds it when that chat is selected
+    expect(askedInChat(rows, 'op', ['archived-op-bot-chat']).map(r => r.question?.id)).toEqual(['P46'])
   })
 })

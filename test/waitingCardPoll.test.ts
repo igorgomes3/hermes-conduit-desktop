@@ -7,7 +7,7 @@ const http = vi.fn()
 vi.mock('../src/renderer/src/gateway', () => ({ gateway: { http: (...args: unknown[]) => http(...args) } }))
 
 import { WAITING_CHANGED } from '../src/renderer/src/state/lockAnswer'
-import { WAITING_CARD_POLL_MS, WAITING_POLL_MS, noteRowSettled, rowCards, waitingFromResponse, waitingPollDelay } from '../src/renderer/src/state/needsYou'
+import { WAITING_CARD_POLL_MS, WAITING_MISSING_POLL_MS, WAITING_POLL_MS, noteRowSettled, rowCards, waitingFromResponse, waitingPollDelay } from '../src/renderer/src/state/needsYou'
 import { useWaiting } from '../src/renderer/src/state/useNeedsYou'
 
 const decision = { kind: 'clarify', request_id: 'conduit-push-p', question: 'Ship it?', questions: [{ qid: 'q0', question: 'Ship it?', choices: ['Yes', 'No'] }] }
@@ -295,6 +295,66 @@ describe('every trigger shares one paced reader (issue 1011)', () => {
     expect(http).toHaveBeenCalledTimes(1)
     await advance(1)
     expect(http).toHaveBeenCalledTimes(2)
+    hook.unmount()
+  })
+})
+
+describe('one profile without the list (desktop PR 1461)', () => {
+  const named = (url: string) => decodeURIComponent(/profile=([^&]*)/.exec(url)?.[1] ?? '')
+  const calls = (name: string) => http.mock.calls.filter(call => named(String(call[1])) === name).length
+
+  it("keeps the other profiles' rows, asks the missing one less and less often, and takes it back when it answers", async () => {
+    let installed = false
+    http.mockImplementation(async (_method: string, url: string) => {
+      if (named(url) === 'broken' && !installed) throw new Error('HTTP 404 Not Found')
+      return without
+    })
+    const hook = renderHook(() => useWaiting(true, ['broken', 'furina']), undefined)
+    await settle()
+    expect(hook.result().available).toBe(true)
+    expect(hook.result().rows.map(row => row.id)).toEqual(['w1'])
+    expect(calls('broken')).toBe(1)
+    // The usual poll reads furina every 20 s; the missing profile waits 20 s, then 40 s, then 80 s.
+    await advance(WAITING_POLL_MS)
+    expect(calls('broken')).toBe(2)
+    await advance(WAITING_POLL_MS)
+    expect(calls('broken')).toBe(2)
+    expect(calls('furina')).toBe(3)
+    // A read of everything (a turn ended, an answer given) leaves the missing profile to its own pace.
+    await act(async () => void window.dispatchEvent(new Event(WAITING_CHANGED)))
+    await settle()
+    expect(calls('furina')).toBe(4)
+    expect(calls('broken')).toBe(2)
+    await advance(WAITING_POLL_MS)
+    expect(calls('broken')).toBe(3)
+    // The plugin arrives: the next due read lists its rows, with no relaunch.
+    installed = true
+    await advance(WAITING_MISSING_POLL_MS)
+    expect(hook.result().rows.map(row => row.profile).sort()).toEqual(['broken', 'furina'])
+    hook.unmount()
+  })
+
+  it("leaves a missing list's pace alone through failures that aren't a 404", async () => {
+    let answer: 'missing' | 'down' = 'missing'
+    http.mockImplementation(async (_method: string, url: string) => {
+      if (named(url) !== 'broken') return without
+      throw new Error(answer === 'missing' ? 'HTTP 404 Not Found' : '503')
+    })
+    const hook = renderHook(() => useWaiting(true, ['broken', 'furina']), undefined)
+    await settle()
+    answer = 'down'
+    // The outage's failures keep it at the first miss's 20 s, where 404s would have doubled it.
+    await advance(WAITING_POLL_MS * 3)
+    expect(calls('broken')).toBe(4)
+    hook.unmount()
+  })
+
+  it('says the list is unavailable only when every profile is missing', async () => {
+    http.mockRejectedValue(new Error('HTTP 404 Not Found'))
+    const hook = renderHook(() => useWaiting(true, ['broken', 'furina']), undefined)
+    await settle()
+    expect(hook.result().available).toBe(false)
+    expect(hook.result().rows).toEqual([])
     hook.unmount()
   })
 })

@@ -43,6 +43,18 @@ export function waitingPollDelay(rows: readonly WaitingRow[], failedReads: numbe
   return Math.min(WAITING_CARD_POLL_MS * 2 ** Math.min(failedReads, 8), WAITING_POLL_MS)
 }
 
+/** The longest a profile whose list is missing waits between reads. */
+export const WAITING_MISSING_POLL_MS = 10 * 60_000
+
+/**
+ * The wait before a profile whose list answered 404 is asked again: the usual poll doubled after each miss in a row,
+ * up to ten minutes. A host without the plugin is asked for every bot, so the usual poll would send it a 404 per bot
+ * every 20 s for as long as the window shows; a plugin installed later is still found without a relaunch.
+ */
+export function missingPollDelay(misses: number): number {
+  return Math.min(WAITING_POLL_MS * 2 ** Math.min(Math.max(misses, 1) - 1, 8), WAITING_MISSING_POLL_MS)
+}
+
 export interface WaitingRow {
   id: string
   kind: 'approval' | 'question' | 'workstream'
@@ -500,6 +512,71 @@ export function chatIdsOf(sessionId: string, storedId: string | null | undefined
   if (storedId) ids.add(storedId)
   for (const row of rows) if (row.sessionIds.includes(sessionId)) for (const id of row.sessionIds) if (id && id !== sessionId) ids.add(id)
   return [...ids]
+}
+
+/**
+ * The waiting list is missing on this profile (plugin not installed, or
+ * the route is gone): only a 404 / Not Found. Other errors keep the last
+ * list and are retried.
+ */
+export function isMissingList(message: string | undefined): boolean {
+  const text = message ?? ''
+  return /\b404\b/i.test(text) || /not found/i.test(text)
+}
+
+/**
+ * Whether the waiting list is usable: true unless every profile we read is
+ * missing the list. One profile's 404 must not blank the others (parity
+ * with iOS Needs you).
+ */
+export function listAvailable(names: readonly string[], missing: ReadonlySet<string>): boolean {
+  if (!names.length) return true
+  return names.some(name => !missing.has(name))
+}
+
+/**
+ * Profiles whose waiting lists to poll: every bot on the roster (including
+ * hidden ones and the default profile as ''), plus any profile a listed
+ * chat already names. A bot whose chats are all archived still has open
+ * asks; iOS reads every strip profile the same way.
+ */
+export function waitingProfileNames(
+  rows: readonly { profile?: string }[],
+  bots: readonly { name: string }[],
+  hidden: readonly { name: string }[] | readonly string[] = []
+): string[] {
+  const names = new Set<string>()
+  const add = (raw: string | undefined): void => {
+    const name = (raw ?? '').trim()
+    names.add(!name || name.toLowerCase() === 'default' ? '' : name)
+  }
+  for (const bot of bots) add(bot.name)
+  for (const entry of hidden) add(typeof entry === 'string' ? entry : entry.name)
+  for (const row of rows) add(row.profile)
+  return [...names].sort()
+}
+
+/**
+ * Apply one profile's waiting read into the per-profile maps. A missing
+ * list (404) drops that profile's rows and marks it missing; other
+ * failures leave prior rows alone. Success clears missing and replaces
+ * rows. Pure so mixed 404/success can be unit-tested without the hook.
+ */
+export function applyWaitingProfileRead(
+  name: string,
+  outcome: { ok: true; rows: WaitingRow[] } | { ok: false; message?: string },
+  byProfile: Map<string, WaitingRow[]>,
+  missing: Set<string>
+): void {
+  if (outcome.ok) {
+    byProfile.set(name, outcome.rows)
+    missing.delete(name)
+    return
+  }
+  if (isMissingList(outcome.message)) {
+    missing.add(name)
+    byProfile.delete(name)
+  }
 }
 
 /** For tests. */

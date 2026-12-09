@@ -309,7 +309,7 @@ import { HermesPluginPage } from './components/HermesPluginPage'
 import { $contributions, pluginNavItems, routeFor } from './plugins/contributions'
 import { refreshPlugins, unloadAllPlugins } from './plugins/manager'
 import { hostState, setActionRunner, setNavigator, useValue } from './plugins/sdk'
-import { commandFor } from './plugins/commands'
+import { acceleratorComboName, commandFor } from './plugins/commands'
 import { refreshKeptTheme } from './plugins/themes'
 import { $pluginSettingsRequest, entryFor, openPluginSettings, pluginSettingsPages, pluginSettingsTarget } from './plugins/settingsPages'
 import { PluginSettingsPage } from './components/PluginSettingsPage'
@@ -941,11 +941,23 @@ function Shell({
     setActionRunner(action => runShortcut.current(action))
     const forgetThemes = $contributions.subscribe(all => refreshKeptTheme(all))
     const mac = window.conduit.platform === 'darwin'
+    // The user's own global shortcuts (Quick Ask, the Live call keys) keep their keys from a plugin's too: one press, one action.
+    const reserved = reservedCombos(mac)
+    let live = true
+    if (typeof window.conduit.hotkey === 'function') {
+      void Promise.all([window.conduit.hotkey('quickAsk'), window.conduit.hotkey('liveCall'), window.conduit.hotkey('liveCallHere')]).then(states => {
+        if (!live) return
+        for (const { accelerator, registered } of states) {
+          const name = accelerator && registered ? acceleratorComboName(accelerator, mac) : null
+          if (name) reserved.add(name)
+        }
+      }).catch(() => undefined)
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return
       // A terminal keeps its keys, as it keeps Ctrl+B and Ctrl+K.
       if (event.target instanceof Element && event.target.closest('.bench-terminal')) return
-      const run = commandFor(event, $contributions.get(), reservedCombos(mac), mac)
+      const run = commandFor(event, $contributions.get(), reserved, mac)
       if (!run) return
       event.preventDefault()
       try {
@@ -956,6 +968,7 @@ function Shell({
     }
     window.addEventListener('keydown', onKey)
     return () => {
+      live = false
       setActionRunner(null)
       forgetThemes()
       window.removeEventListener('keydown', onKey)

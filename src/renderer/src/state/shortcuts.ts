@@ -9,6 +9,7 @@ import { readEnterSends, sendKeyGlyphs } from './returnKey'
 import { t } from '../../../shared/i18n'
 import { drawChatScale } from './chatScale'
 import { DEFAULT_RAIL_SECTIONS, type MenuAction, type RailSection } from '../../../shared/ipc'
+import { acceleratorComboName } from '../plugins/commands'
 
 export type GoTo = RailSection
 /** ⌘1 to ⌘7, in the rail's default order. */
@@ -56,9 +57,11 @@ export function catalogKeys(): { action: MenuAction; key: string }[] {
 /**
  * The key combinations a plugin's shortcut may not take (plugins/commands.ts
  * `comboName`): every key of the catalog, the keys the sheet lists outside
- * it, and the ones editing and the window itself answer.
+ * it, the ones editing and the window itself answer, and `hotkeys`, the
+ * global shortcuts the user set in Settings (Quick Ask, Start Live Call, Call
+ * in This Chat), so one press never runs two things.
  */
-export function reservedCombos(mac: boolean): Set<string> {
+export function reservedCombos(mac: boolean, hotkeys: readonly (string | null | undefined)[] = []): Set<string> {
   const names = new Set(catalogKeys().map(({ key }) => `mod+${key}`))
   // `shortcutFor` doesn't look at Shift for the catalog's plain keys: Ctrl+Shift+F is Search too.
   for (const { key } of catalogKeys()) if (!key.startsWith('shift+')) names.add(`mod+shift+${key}`)
@@ -66,6 +69,10 @@ export function reservedCombos(mac: boolean): Set<string> {
   for (const key of ['c', 'x', 'v', 'a', 'z', 'shift+z', 'y', 'w', 'q', 'm', 'h', 'r', 'p', 'shift+i']) names.add(`mod+${key}`)
   // Terminals, the composer's send keys, and the chat column's tabs (Ctrl on a Mac too).
   for (const name of ['mod+`', 'mod+enter', 'mod+shift+enter', mac ? 'ctrl+tab' : 'mod+tab', mac ? 'ctrl+shift+tab' : 'mod+shift+tab']) names.add(name)
+  for (const accelerator of hotkeys) {
+    const name = acceleratorComboName(accelerator, mac)
+    if (name) names.add(name)
+  }
   return names
 }
 

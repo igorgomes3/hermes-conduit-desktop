@@ -65,15 +65,50 @@ export function parseCombo(text: unknown): Combo | null {
 const commanded = (combo: Combo, mac: boolean) => combo.mod || (!mac && combo.ctrl)
 
 /**
+ * The character Shift types for a key of the number or punctuation row (a US
+ * layout), as `KeyboardEvent.key` reports it: Ctrl+Shift+8 arrives as `*`.
+ * `inputMatchesAccelerator` (main/hotkey.ts) reads those keys by their place,
+ * so a stored shortcut always holds the base key and a plugin may spell
+ * either one.
+ */
+const SHIFTED_SYMBOLS: Record<string, string> = {
+  '1': '!',
+  '2': '@',
+  '3': '#',
+  '4': '$',
+  '5': '%',
+  '6': '^',
+  '7': '&',
+  '8': '*',
+  '9': '(',
+  '0': ')',
+  '-': '_',
+  '=': '+',
+  '[': '{',
+  ']': '}',
+  '\\': '|',
+  ';': ':',
+  "'": '"',
+  ',': '<',
+  '.': '>',
+  '/': '?',
+  '`': '~'
+}
+const BASE_OF_SHIFTED = new Map(Object.entries(SHIFTED_SYMBOLS).map(([base, symbol]) => [symbol, base]))
+
+/**
  * The name a combo is taken under, the same for two combos one key press
- * would both answer: `ctrl+shift+r`. Null for one Conduit won't bind: a key
+ * would both answer: `ctrl+shift+r`, and `mod+shift+*` by the name of the key
+ * Shift types it (`mod+shift+8`). Null for one Conduit won't bind: a key
  * with no Ctrl, ⌘ or Alt would be typed text.
  */
 export function comboName(combo: Combo, mac: boolean): string | null {
   const command = commanded(combo, mac)
   const control = mac && combo.ctrl
   if (!command && !control && !combo.alt) return null
-  return [command ? 'mod' : '', control ? 'ctrl' : '', combo.alt ? 'alt' : '', combo.shift ? 'shift' : '', combo.key].filter(Boolean).join('+')
+  // One press, one name: a plugin's `mod+shift+*` is the user's `mod+shift+8`.
+  const key = combo.shift ? (BASE_OF_SHIFTED.get(combo.key) ?? combo.key) : combo.key
+  return [command ? 'mod' : '', control ? 'ctrl' : '', combo.alt ? 'alt' : '', combo.shift ? 'shift' : '', key].filter(Boolean).join('+')
 }
 
 /** "⌘⇧R" on a Mac, "Ctrl+Shift+R" elsewhere. */
@@ -83,14 +118,84 @@ export function comboLabel(combo: Combo, mac: boolean): string {
   return [commanded(combo, false) ? 'Ctrl' : '', combo.alt ? 'Alt' : '', combo.shift ? 'Shift' : '', key].filter(Boolean).join('+')
 }
 
-export type KeyPress = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>
+/** A Settings shortcut's key as the combo key `comboName` writes it. */
+const ACCELERATOR_KEYS: Record<string, string> = {
+  Space: ' ',
+  Tab: 'tab',
+  Return: 'enter',
+  Enter: 'enter',
+  Backspace: 'backspace',
+  Delete: 'delete',
+  Up: 'arrowup',
+  Down: 'arrowdown',
+  Left: 'arrowleft',
+  Right: 'arrowright'
+}
+
+/** The punctuation keys an accelerator may name, as `KeyboardEvent.key` spells them. */
+const PUNCTUATION = new Set(['-', '=', '[', ']', '\\', ';', "'", ',', '.', '/', '`'])
+
+/**
+ * The name a Settings shortcut (`Ctrl+Alt+Space`, `Cmd+Shift+8`) is taken
+ * under, as `comboName` names a plugin's combo, so one press can't belong to
+ * a global hotkey and a plugin's shortcut at once. Null for one Conduit
+ * can't name as a combo: the Windows key off a Mac (no plugin combo has it),
+ * or a key the catalog doesn't bind.
+ */
+export function acceleratorComboName(accelerator: unknown, mac: boolean): string | null {
+  if (typeof accelerator !== 'string') return null
+  const parts = accelerator.split('+')
+  const raw = parts.pop()
+  if (!raw) return null
+  const combo: Combo = { mod: false, ctrl: false, alt: false, shift: false, key: '' }
+  for (const part of parts) {
+    if (part === 'Ctrl' || part === 'Control') {
+      if (mac) combo.ctrl = true
+      else combo.mod = true
+    } else if (part === 'Alt' || part === 'Option') combo.alt = true
+    else if (part === 'Shift') combo.shift = true
+    else if (part === 'Cmd' || part === 'Command') combo.mod = true
+    else if (part === 'Super' && mac) combo.mod = true
+    else return null
+  }
+  const named = ACCELERATOR_KEYS[raw]
+  const single = /^[A-Za-z0-9]$/.test(raw) || /^F\d{1,2}$/i.test(raw) || PUNCTUATION.has(raw)
+  combo.key = named ?? (single ? raw.toLowerCase() : '')
+  if (!combo.key) return null
+  return comboName(combo, mac)
+}
+
+export type KeyPress = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'> & { code?: string }
+
+/**
+ * The key a default names, by `KeyboardEvent.code`, for the keys Shift (or
+ * Option on a Mac) turns into another character: Shift+8 types `*`, Shift+;
+ * types `:`. Letters are left to `event.key`, which is already the typed one.
+ */
+const BASE_KEYS: Record<string, string> = {
+  Minus: '-',
+  Equal: '=',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Backquote: '`',
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Space: ' '
+}
+for (const digit of '0123456789') BASE_KEYS[`Digit${digit}`] = digit
 
 export function comboMatches(event: KeyPress, combo: Combo, mac: boolean): boolean {
   const command = commanded(combo, mac)
   const wantsCtrl = mac ? combo.ctrl : command
   const wantsMeta = mac ? combo.mod : false
   if (event.ctrlKey !== wantsCtrl || event.metaKey !== wantsMeta || event.altKey !== combo.alt || event.shiftKey !== combo.shift) return false
-  return event.key.toLowerCase() === combo.key
+  if (event.key.toLowerCase() === combo.key) return true
+  // A shifted default names the key, not the character the press reports: Ctrl+Shift+8 arrives as `*`.
+  return typeof event.code === 'string' && BASE_KEYS[event.code] === combo.key
 }
 
 export interface PluginCommand {

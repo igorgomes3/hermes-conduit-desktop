@@ -24,7 +24,7 @@ import { ACCENT_CHANGED, applyAccent, isHex, readAccent } from '../state/appeara
 import { KEYBINDS_AREA, PALETTE_AREA } from './commands'
 import { $contributions, ROUTES_AREA, SIDEBAR_NAV_AREA, type Contribution } from './contributions'
 import { SETTINGS_PLUGINS_AREA, pluginSettingsHref } from './settingsPages'
-import { $pluginTheme, $themeChoice, chooseThemeMode, choosePluginTheme, clearThemePreview, isDarkColor, listedThemes, previewPluginTheme, THEMES_AREA, type PluginTheme } from './themes'
+import { $pluginTheme, $themeChoice, chooseThemeMode, choosePluginTheme, clearThemePreview, isDarkColor, listedThemes, previewOwnLook, previewPluginTheme, THEMES_AREA, type PluginTheme } from './themes'
 
 // --- areas ---------------------------------------------------------------------
 
@@ -250,6 +250,18 @@ const setMode = (mode: ThemeChoice): void => {
 }
 export const requestMode = setMode
 
+/**
+ * Paints the look a plugin asks to preview, without keeping it: Conduit's
+ * own look for `default`, so previewing it doesn't paint the picked theme
+ * (`clearThemePreview` does that).
+ */
+export function previewTheme(name: string): void {
+  const wanted = named(name)
+  if (!wanted) return
+  if (wanted.name === OWN_LOOK) previewOwnLook()
+  else previewPluginTheme(wanted)
+}
+
 /** Hermes Desktop's `useTheme`: the look painted now, the looks on offer, and the ways to change it. */
 export function useTheme() {
   const kept = useValue($pluginTheme)
@@ -268,12 +280,7 @@ export function useTheme() {
     availableThemes: offered().map(({ name, label, description }) => ({ name, label, description: description ?? '' })),
     setTheme: (name: string) => void requestTheme(name),
     setMode,
-    previewTheme: (name: string) => {
-      const wanted = named(name)
-      if (!wanted) return
-      if (wanted.name === OWN_LOOK) clearThemePreview()
-      else previewPluginTheme(wanted)
-    },
+    previewTheme,
     clearThemePreview
   }
 }

@@ -214,6 +214,8 @@ function kept(theme: PluginTheme): PluginTheme {
 function paint(theme: PluginTheme | null): void {
   if (typeof document === 'undefined') return
   let style = document.getElementById(STYLE_ID)
+  // A look that is already the painted one tells the color readers nothing new.
+  const changed = theme !== null || style !== null
   if (!theme) {
     style?.remove()
   } else {
@@ -227,7 +229,7 @@ function paint(theme: PluginTheme | null): void {
     }
     style.textContent = themeStyle(theme)
   }
-  window.dispatchEvent(new Event(THEME_CHANGED))
+  if (changed) window.dispatchEvent(new Event(THEME_CHANGED))
 }
 
 /** Picks a theme (or Conduit's own look with null), paints it and keeps it. False for a theme Conduit can't use. */
@@ -248,6 +250,10 @@ export function choosePluginTheme(theme: PluginTheme | null): boolean {
 /** Paints a theme without keeping it (a plugin's preview); `clearThemePreview` paints the kept one again. */
 export function previewPluginTheme(theme: PluginTheme): void {
   if (isValidTheme(theme)) paint(kept(theme))
+}
+/** Paints Conduit's own look without keeping it: a plugin previews the default, not the theme it has picked. */
+export function previewOwnLook(): void {
+  paint(null)
 }
 export function clearThemePreview(): void {
   paint($pluginTheme.get())

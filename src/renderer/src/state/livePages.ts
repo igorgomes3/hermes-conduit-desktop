@@ -114,8 +114,9 @@ export interface PageDirective {
 /** After the phone's TranscriptDirectives: the directive starts a word, its values quoted as the host writes them or bare. */
 const PAGE_LINE = /(?:^|(?<=\s))::page\{([^{}\n]{0,256})\}/g
 
+/** A bare value is any run without spaces or quotes, so one that is no id or whole number (`v=1.5`) fails the checks below as its quoted form does, and isn't read as left out. */
 function attribute(body: string, name: string): string | null {
-  const match = new RegExp(`(?:^|\\s)${name}=(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9-]+)(?=\\s|$))`).exec(body)
+  const match = new RegExp(`(?:^|\\s)${name}=(?:"([^"]*)"|'([^']*)'|([^\\s"'=]+)(?=\\s|$))`).exec(body)
   return match ? (match[1] ?? match[2] ?? match[3] ?? '').trim() : null
 }
 

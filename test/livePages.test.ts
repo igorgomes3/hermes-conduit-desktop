@@ -75,6 +75,11 @@ describe('::page in a reply', () => {
     expect(pageDirective('id="Habits"')).toBeNull()
     expect(pageDirective('id="habits" v="0"')).toBeNull()
     expect(pageDirective('v="2"')).toBeNull()
+    // A bare version that is no whole number rejects the directive, as its quoted form does: read as left out, it drew the current page for a reply that named another.
+    expect(pageDirective('id="habits" v="1.5"')).toBeNull()
+    expect(pageDirective('id=habits v=1.5')).toBeNull()
+    expect(pageDirective('id=habits v=latest')).toBeNull()
+    expect(pageDirective('id=Bad_ID')).toBeNull()
   })
 
   it('is found at a word’s start and never inside a code span', () => {

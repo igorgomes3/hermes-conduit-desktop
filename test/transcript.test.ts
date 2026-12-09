@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  awaitingResponse,
   withoutCompaction,
   inflightRemainder,
   prependOlder,
@@ -598,5 +599,26 @@ describe('provider wait lines (issue 1353)', () => {
   it('keeps a status.update line when an empty frame follows it', () => {
     const after = play([wait, { type: 'status.update', payload: { kind: 'tool', text: 'reading files' } }, { type: 'thinking.delta', payload: { text: '' } }], started)
     expect(after.status).toBe('reading files')
+  })
+})
+
+describe('what the kit calls awaitingResponse (host.state)', () => {
+  it('begins with the sent message and ends with the turn’s first reply', () => {
+    const sent = addPendingUser(emptyTranscript, 'Book a table for two')
+    expect(awaitingResponse(sent)).toBe(true)
+    // The backend's turn starts: the prompt is confirmed, no reply has been drawn yet.
+    const started = play([{ type: 'message.start' }], sent)
+    expect(started.running).toBe(true)
+    expect(awaitingResponse(started)).toBe(true)
+    // The first assistant payload arrives.
+    const replied = play([{ type: 'message.delta', payload: { text: 'Booked for eight.' } }], started)
+    expect(awaitingResponse(replied)).toBe(false)
+    // And the turn ends.
+    const done = play([{ type: 'message.complete', payload: { status: 'ok' } }], replied)
+    expect(awaitingResponse(done)).toBe(false)
+  })
+
+  it('is false with nothing sent and nothing running', () => {
+    expect(awaitingResponse(emptyTranscript)).toBe(false)
   })
 })

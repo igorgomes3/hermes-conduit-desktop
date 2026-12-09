@@ -1568,3 +1568,15 @@ describe('a new chat in a project folder (hermes-conduit#3910)', () => {
     expect(refusesCwdExplicit(new GatewayError('cwd_explicit busy', 4090))).toBe(false)
   })
 })
+
+describe('the session’s usage reading for plugins (host.state.focusedUsage)', () => {
+  it('keeps what the backend streams on session.usage and message.complete', async () => {
+    resumes.a = { messages: history('one') }
+    const hook = mount(chatInApp, { storedId: 'a', connected: true, url: 'h1' })
+    await settle()
+    emit({ type: 'session.usage', session_id: 'live-a', payload: { usage: { input_tokens: 12, context_used: 10, context_max: 100 } } })
+    expect(hook.result().chat.usage).toEqual({ input_tokens: 12, context_used: 10, context_max: 100 })
+    emit({ type: 'message.complete', session_id: 'live-a', payload: { status: 'ok', usage: { input_tokens: 13, context_used: 10, context_max: 100 } } })
+    expect(hook.result().chat.usage).toEqual({ input_tokens: 13, context_used: 10, context_max: 100 })
+  })
+})

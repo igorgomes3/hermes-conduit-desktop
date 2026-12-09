@@ -80,8 +80,11 @@ function patch(host: string, folder: string, change: Partial<PluginRecord>): voi
 const NAMESPACES = '__CONDUIT_PLUGIN_NAMESPACES__'
 let shimCount = 0
 
-/** An ESM module at a blob address that re-exports `namespace`'s members by name, as Hermes Desktop's shims do. */
-function shimUrl(namespace: Record<string, unknown>): string {
+/**
+ * An ESM module at a blob address that re-exports `namespace`'s members by name, as Hermes Desktop's shims do.
+ * `release` takes the slot and the address away again once the module that reads them is instantiated.
+ */
+function shimUrl(namespace: Record<string, unknown>): { url: string; release: () => void } {
   const store = ((globalThis as Record<string, unknown>)[NAMESPACES] ??= {}) as Record<string, unknown>
   const slot = `n${++shimCount}`
   store[slot] = namespace
@@ -90,7 +93,14 @@ function shimUrl(namespace: Record<string, unknown>): string {
     `const m = globalThis.${NAMESPACES}.${slot};\n` +
     `export default m.default ?? m;\n` +
     (names.length ? `export const { ${names.join(', ')} } = m;\n` : '')
-  return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+  return {
+    url,
+    release: () => {
+      delete store[slot]
+      URL.revokeObjectURL(url)
+    }
+  }
 }
 
 let reactShims: Record<string, string> | null = null
@@ -103,15 +113,23 @@ export function kitFor(source: string): { kit: Record<string, unknown>; missing:
   return { kit, missing }
 }
 
-async function importPlugin(source: string): Promise<{ plugin: unknown; missing: string[] }> {
+async function importPlugin(source: string): Promise<{ plugin: unknown; missing: string[]; release: () => void }> {
+  // React's three shims are made once and kept with the window: every plugin imports their addresses, and a
+  // module this window already holds is not evaluated again, so their slots stay bounded (three, not one per load).
   reactShims ??= {
-    react: shimUrl(React as unknown as Record<string, unknown>),
-    'react/jsx-runtime': shimUrl(jsxRuntime as unknown as Record<string, unknown>),
-    'react/jsx-dev-runtime': shimUrl(jsxDevRuntime as unknown as Record<string, unknown>)
+    react: shimUrl(React as unknown as Record<string, unknown>).url,
+    'react/jsx-runtime': shimUrl(jsxRuntime as unknown as Record<string, unknown>).url,
+    'react/jsx-dev-runtime': shimUrl(jsxDevRuntime as unknown as Record<string, unknown>).url
   }
   const { kit, missing } = kitFor(source)
-  const kitUrl = shimUrl(kit)
-  const url = URL.createObjectURL(new Blob([rewriteImports(source, { ...reactShims, '@hermes/plugin-sdk': kitUrl })], { type: 'text/javascript' }))
+  const kitShim = shimUrl(kit)
+  const url = URL.createObjectURL(new Blob([rewriteImports(source, { ...reactShims, '@hermes/plugin-sdk': kitShim.url })], { type: 'text/javascript' }))
+  // The kit's address and slot stay for as long as the plugin may import them again (a lazy `import('@hermes/plugin-sdk')`
+  // is rewritten to it too), so the release belongs to the plugin's unload, not to this call.
+  const release = () => {
+    URL.revokeObjectURL(url)
+    kitShim.release()
+  }
   let timer = 0
   try {
     const module = (await Promise.race([
@@ -120,17 +138,20 @@ async function importPlugin(source: string): Promise<{ plugin: unknown; missing:
         timer = window.setTimeout(() => reject(new Error('import timed out')), IMPORT_TIMEOUT_MS)
       })
     ])) as { default?: unknown }
-    return { plugin: module.default, missing }
+    return { plugin: module.default, missing, release }
+  } catch (error) {
+    release()
+    throw error
   } finally {
     window.clearTimeout(timer)
-    URL.revokeObjectURL(url)
-    URL.revokeObjectURL(kitUrl)
   }
 }
 
 // --- loading ---------------------------------------------------------------------
 
 const loaded = new Map<string, () => void>()
+/** Each running plugin's shim address and slot, given back when it unloads. */
+const shims = new Map<string, () => void>()
 /** The newest load of each plugin: an older one still on its way gives up, so two never register (and only one could be disposed). */
 const loadCount = new Map<string, number>()
 
@@ -140,6 +161,8 @@ function unload(host: string, folder: string): void {
   const dispose = loaded.get(key)
   loaded.delete(key)
   dispose?.()
+  shims.get(key)?.()
+  shims.delete(key)
   if (dispose && !loaded.size) void import('./tailwind').then(styles => loaded.size || styles.stopPluginStyles())
 }
 
@@ -169,8 +192,11 @@ async function load(record: PluginRecord): Promise<void> {
   const mine = loadCount.get(key)
   const current = () => loadCount.get(key) === mine && $plugins.get().some(each => each.host === host && each.folder === folder && each.enabled)
   patch(host, folder, { state: 'loading', error: undefined })
+  let release: (() => void) | null = null
   try {
-    const { plugin, missing } = await importPlugin(await readSource(record))
+    const imported = await importPlugin(await readSource(record))
+    release = imported.release
+    const { plugin, missing } = imported
     const shape = plugin as { id?: unknown; name?: unknown; register?: unknown } | null
     if (!shape || typeof shape.id !== 'string' || typeof shape.register !== 'function') {
       throw new Error('The file’s default export is not a plugin ({ id, register })')
@@ -188,6 +214,8 @@ async function load(record: PluginRecord): Promise<void> {
       dispose()
       throw error
     }
+    shims.set(key, release)
+    release = null
     const notShown = [...new Set($contributions.get().filter(each => each.pluginId === shape.id && !sdk.DRAWN_AREAS.has(each.area)).map(each => each.area))]
     patch(host, folder, { state: 'on', id: shape.id, name: typeof shape.name === 'string' ? shape.name : shape.id, missing, notShown })
     void import('./tailwind').then(styles => styles.startPluginStyles())
@@ -195,6 +223,9 @@ async function load(record: PluginRecord): Promise<void> {
     if (loadCount.get(key) !== mine) return
     console.error(`[plugin ${folder}] failed to load`, error)
     patch(host, folder, { state: 'failed', error: error instanceof Error ? error.message : String(error) })
+  } finally {
+    // A load that ends without registering its plugin (superseded, refused, or failed) gives its shim back here.
+    release?.()
   }
 }
 
@@ -258,13 +289,19 @@ export function refreshPlugins(host: string): Promise<void> {
 }
 
 let reading: { host: string; read: Promise<void> } | null = null
+/** The dashboard `$pluginsServed` answers for: a read of another dashboard starts from "not read yet". */
+let servedHost: string | null = null
 
 async function readPlugins(host: string): Promise<void> {
   const mine = ++refreshCount
+  // Another dashboard's answer (or a dashboard named nothing, after a sign-out) says nothing about this one.
+  if (servedHost !== host) {
+    servedHost = host
+    $pluginsServed.set(null)
+  }
   for (const each of $plugins.get()) if (each.host !== host) unload(each.host, each.folder)
   if ($plugins.get().some(each => each.host !== host)) {
     $plugins.set($plugins.get().filter(each => each.host === host))
-    $pluginsServed.set(null)
   }
   if (!host) return
   let listed: Found[]
@@ -314,4 +351,5 @@ export function unloadAllPlugins(): void {
   for (const each of $plugins.get()) unload(each.host, each.folder)
   $plugins.set([])
   $pluginsServed.set(null)
+  servedHost = null
 }

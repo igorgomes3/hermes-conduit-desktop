@@ -93,7 +93,7 @@ import { LiveTranscript, prefillRequest, quoteRequest, revealLatest, revealMessa
 import { TranscriptStore, useTranscriptValue } from './state/transcriptStore'
 import { useChatOnScreen } from './state/chatOnScreen'
 import { useComputerInUse } from './state/computerInUse'
-import { emptyTranscript } from './state/transcript'
+import { awaitingResponse, emptyTranscript } from './state/transcript'
 import { liveDoing, stepTitle } from './state/liveDoing'
 import { lastReplyOf } from './state/transcriptReads'
 import { useRevealRow } from './state/revealRow'
@@ -697,6 +697,8 @@ function Shell({
   // What this window shows of the transcript; the transcript itself is drawn by LiveTranscript, so a streaming
   // reply runs that, not App, once a frame (desktop#212).
   const running = useTranscriptValue(transcriptStore, state => state.running)
+  // Hermes Desktop's `awaitingResponse`: true from a send until the turn's first reply payload.
+  const awaitingFirstReply = useTranscriptValue(transcriptStore, awaitingResponse)
   // The ring's dot: the chat's provider's plan limits, read again as a reply starts and ends (hermes-conduit issue 3847).
   const planLimits = usePlanLimits(selected.profile, chat.provider, running, RING_FRESH_MS, connected)
   const runningStatus = useTranscriptValue(transcriptStore, state => state.status)
@@ -1065,7 +1067,9 @@ function Shell({
     hostState.model.set(pluginModel)
     hostState.busy.set(running)
     hostState.busyBySession.set(live && running ? { [live]: true } : {})
-  }, [chat.liveId, chatProfile, pluginStoredId, pluginProfile, status.url, cwd, pluginModel, running])
+    hostState.awaitingResponse.set(awaitingFirstReply)
+    hostState.focusedUsage.set(chat.usage ?? null)
+  }, [chat.liveId, chatProfile, pluginStoredId, pluginProfile, status.url, cwd, pluginModel, running, awaitingFirstReply, chat.usage])
   // Looked up for the chat first, as the phone does: a name the host doesn't have says so (desktop issue 686).
   const fileLinks = useLinkOpener({
     cwd,

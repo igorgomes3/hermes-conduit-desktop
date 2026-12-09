@@ -751,6 +751,17 @@ function drewSinceTurn(items: TranscriptItem[], turnFrom: number | undefined): b
   return items.slice(from).some(i => i.kind === 'assistant')
 }
 
+/**
+ * True from a send until the first assistant payload of that turn: what the kit's
+ * `host.state.awaitingResponse` means (Hermes Desktop's own readout). The user's row is
+ * pending while the message is on its way; once the turn runs, a reply drawn since its
+ * start ends the wait.
+ */
+export function awaitingResponse(state: TranscriptState): boolean {
+  if (state.items.some(item => item.kind === 'user' && item.pending)) return true
+  return state.running && !drewSinceTurn(state.items, state.turnFrom)
+}
+
 /** Hermes' own wait and reconnect lines (rate limited, retrying in Ns, no output); its spinner faces carry no such mark. */
 const WAIT_LINE = /^(?:⏳|⏱|⚠|↻|⚙)/u
 

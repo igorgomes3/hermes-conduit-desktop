@@ -124,7 +124,7 @@ describe('Tailwind for what plugins draw', () => {
   it("names Tailwind's keyframes its own way, so Conduit's pulse keeps its own", async () => {
     const { createCompiler, stylesFor } = await import('../src/renderer/src/plugins/tailwind')
     const theme = readFileSync(resolve(import.meta.dirname, '../node_modules/tailwindcss/theme.css'), 'utf8')
-    const css = await stylesFor(['animate-pulse', 'animate-spin', 'animate-[pulse_1s_infinite]', '[animation-name:pulse]'], createCompiler(theme))
+    const css = await stylesFor(['animate-pulse', 'animate-spin', 'animate-[pulse_1s_infinite]', '[animation-name:pulse]', '[animation:pulse_1s,spin_2s]'], createCompiler(theme))
     expect(css).toContain('@keyframes hp-tw-pulse')
     expect(css).toContain('@keyframes hp-tw-spin')
     expect(css).not.toMatch(/@keyframes (pulse|spin)\b/)
@@ -132,9 +132,13 @@ describe('Tailwind for what plugins draw', () => {
     expect(css).toMatch(/--animate-pulse:\s*hp-tw-pulse\b/)
     expect(css).toMatch(/animation:\s*hp-tw-pulse 1s infinite/)
     expect(css).toMatch(/animation-name:\s*hp-tw-pulse\b/)
-    expect(css).not.toMatch(/(?:animation|animation-name|--animate-[\w-]+):\s*(pulse|spin)\b/)
+    // A declaration may name more than one keyframe: the second is prefixed too.
+    expect(css).toMatch(/animation:\s*hp-tw-pulse 1s,\s*hp-tw-spin 2s/)
+    expect(css).not.toMatch(/(?:animation|animation-name|--animate-[\w-]+):[^;{}]*?(?<![\w-])(pulse|spin)\b/)
   })
+})
 
+describe('asking again for the list', () => {
   it('asks again only after the last ask settled, and stops once there is an answer', async () => {
     vi.useFakeTimers()
     try {

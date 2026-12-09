@@ -434,6 +434,11 @@ export interface OpenChat {
   approvalMode?: string
   /** How full the context window is, once Hermes says; a new chat's baseline before its first message. */
   context?: ContextWindow
+  /**
+   * The session's usage reading as the backend streams it (`session.info`, `session.usage`,
+   * `message.complete`): what the kit's `host.state.focusedUsage` hands a plugin.
+   */
+  usage?: unknown
   /** Until when the prompt cache is warm (epoch seconds, 0 cold); unset while unknown (promptCache.ts). */
   cacheWarmUntil?: number
 }
@@ -471,6 +476,12 @@ export type CommandOutcome =
   | { kind: 'model'; created: string | null }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** The usage reading a session's info, or an event's payload, carries, when it has one. */
+const usageOf = (frame: unknown): { usage?: unknown } => {
+  const usage = (frame as { usage?: unknown } | null | undefined)?.usage
+  return usage && typeof usage === 'object' ? { usage } : {}
+}
 
 /**
  * One open chat: resumes it, folds its live events into the transcript,
@@ -735,6 +746,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
           profile,
           title: result.info?.title,
           ...chatSettings(result.info),
+          ...usageOf(result.info),
           cacheWarmUntil: applyPromptCache(undefined, promptCacheReading({ usage: (result.info as { usage?: unknown } | undefined)?.usage }))
         })
         // The tool answers the kept copy had come along, so only new ones are read (desktop#293).
@@ -827,14 +839,15 @@ export function useChat(storedId: string | null, profile: string | undefined, se
           const cache = promptCacheReading({ usage })
           // The window Hermes sends with the chat's info (after a compression, a model switch) moves the ring, as on the phone.
           const context = contextFromUsage(usage)
-          setChat(c => ({ ...c, ...settings, ...(context ? { context } : {}), cacheWarmUntil: applyPromptCache(c.cacheWarmUntil, cache) }))
+          setChat(c => ({ ...c, ...settings, ...usageOf(event.payload), ...(context ? { context } : {}), cacheWarmUntil: applyPromptCache(c.cacheWarmUntil, cache) }))
           const rows = queueFrom((event.payload as { pending?: unknown } | undefined)?.pending)
           if (rows) setQueue(rows)
           return
         }
         if (event.type === 'session.usage' || event.type === 'message.complete') {
-          const context = contextFromUsage((event.payload as { usage?: unknown } | undefined)?.usage)
-          if (context) setChat(c => ({ ...c, context }))
+          const usage = (event.payload as { usage?: unknown } | undefined)?.usage
+          const context = contextFromUsage(usage)
+          if (context || (usage && typeof usage === 'object')) setChat(c => ({ ...c, ...usageOf(event.payload), ...(context ? { context } : {}) }))
           // A keep-alive's frame moves the deadline on; a model switch, compaction or /new sends 0.
           const cache = promptCacheReading(event.payload)
           if (cache.kind !== 'unchanged') setChat(c => (c.cacheWarmUntil === applyPromptCache(c.cacheWarmUntil, cache) ? c : { ...c, cacheWarmUntil: applyPromptCache(c.cacheWarmUntil, cache) }))
@@ -1052,7 +1065,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       const { result, rows } = open
       liveId.current = result.session_id
       const cache = promptCacheReading({ usage: (result.info as { usage?: unknown } | undefined)?.usage })
-      setChat(c => ({ ...c, liveId: result.session_id, profile, title: result.info?.title ?? c.title, cacheWarmUntil: applyPromptCache(c.cacheWarmUntil, cache) }))
+      setChat(c => ({ ...c, liveId: result.session_id, profile, title: result.info?.title ?? c.title, ...usageOf(result.info), cacheWarmUntil: applyPromptCache(c.cacheWarmUntil, cache) }))
       setError(null)
       // The details the rows on screen already had come along, so only new ones are read.
       let state = withKeptDetails(resumedTranscript(result, rows, open.tooLong), transcriptRef.current)
@@ -1431,7 +1444,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
           params.session_id = result.session_id
           // The reaped runtime's cache went with it: the new one's resume says what's warm now.
           const cache = promptCacheReading({ usage: (result.info as { usage?: unknown } | undefined)?.usage })
-          setChat(c => ({ ...c, liveId: result.session_id, profile, storedId: result.stored_session_id ?? c.storedId, cacheWarmUntil: applyPromptCache(c.cacheWarmUntil, cache) }))
+          setChat(c => ({ ...c, liveId: result.session_id, profile, storedId: result.stored_session_id ?? c.storedId, ...usageOf(result.info), cacheWarmUntil: applyPromptCache(c.cacheWarmUntil, cache) }))
           return true
         }
         try {

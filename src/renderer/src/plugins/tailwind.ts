@@ -96,13 +96,19 @@ export function scopeToSurfaces(css: string, surfaces = SURFACES): string {
   const rules = topLevelRules(css)
   const frames = rules.map(rule => /^@keyframes\s+([\w-]+)/.exec(rule)?.[1]).filter((name): name is string => !!name)
   // Where an animation is named: `animation`, `animation-name`, and the theme's `--animate-*` values.
-  const named = frames.length ? new RegExp(`((?:animation(?:-name)?|--animate-[\\w-]+)\\s*:[^;{}]*?(?<![\\w-]))(${frames.join('|')})(?![\\w-])`, 'g') : null
+  // The declaration is taken whole, so every name in `animation: pulse 1s, spin 2s` is prefixed, not just the first.
+  const declarations = frames.length ? new RegExp(`((?:animation(?:-name)?|--animate-[\\w-]+)\\s*:)([^;{}]*)`, 'g') : null
+  const names = frames.length ? new RegExp(`(?<![\\w-])(${frames.join('|')})(?![\\w-])`, 'g') : null
   for (const rule of rules) {
     if (/^@keyframes\b/.test(rule)) top.push(rule.replace(/^@keyframes\s+/, `$&${KEYFRAMES_PREFIX}`))
     else if (/^@(property|font-face)\b/.test(rule) || /^@layer\s+[\w\s,.-]+;$/.test(rule)) top.push(rule)
     else {
       const scoped = rule.replace(/:root,\s*:host/g, ':scope').replace(/(^|[\s,{])(?::root|:host)(?=[\s,{])/g, '$1:scope')
-      inside.push(named ? scoped.replace(named, `$1${KEYFRAMES_PREFIX}$2`) : scoped)
+      inside.push(
+        declarations && names
+          ? scoped.replace(declarations, (_whole, head: string, value: string) => `${head}${value.replace(names, `${KEYFRAMES_PREFIX}$1`)}`)
+          : scoped
+      )
     }
   }
   return `${top.join('\n')}\n@scope (${surfaces.split(',').map(each => each.trim()).join(', ')}) {\n${inside.join('\n')}\n}\n`

@@ -1,8 +1,39 @@
 // A small Hermes Desktop plugin, as one would sit in a Hermes home under
 // desktop-plugins/tide-table/plugin.js. The demo serves it only when the
 // address asks for it (?plugins), so scripts/demo-smoke.mjs can check that a
-// plugin's page, theme, command and shortcut work in a built Conduit.
-import { KEYBINDS_AREA, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, THEMES_AREA, Button, host, useTheme, useValue } from '@hermes/plugin-sdk'
+// plugin's page, settings page, Appearance card, theme, command and shortcut
+// work in a built Conduit.
+import {
+  APPEARANCE_AREAS,
+  KEYBINDS_AREA,
+  PALETTE_AREA,
+  ROUTES_AREA,
+  SIDEBAR_NAV_AREA,
+  THEMES_AREA,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  ListRow,
+  SegmentedControl,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Tip,
+  ToggleRow,
+  host,
+  useTheme,
+  useValue
+} from '@hermes/plugin-sdk'
 import { useState } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 
@@ -34,10 +65,81 @@ function TidePage() {
   })
 }
 
+// Its settings, built from Hermes Desktop's own controls, kept in the plugin's storage.
+function TideSettings({ storage }) {
+  const [alerts, setAlerts] = useState(() => storage.get('alerts', false))
+  const [units, setUnits] = useState(() => storage.get('units', 'm'))
+  const [port, setPort] = useState(() => storage.get('port', 'harbor'))
+  const [spring, setSpring] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [last, setLast] = useState('')
+  const keep = (name, set) => value => {
+    storage.set(name, value)
+    set(value)
+  }
+  return jsxs('div', {
+    className: 'flex flex-col',
+    'data-tide-settings': '',
+    children: [
+      jsx(ToggleRow, { label: 'Tide alerts', description: 'Tell me before each high tide.', checked: alerts, onChange: keep('alerts', setAlerts) }),
+      jsx(ListRow, {
+        title: 'Units',
+        description: 'How heights are shown.',
+        action: jsx(SegmentedControl, { value: units, onChange: keep('units', setUnits), options: [{ id: 'm', label: 'Meters' }, { id: 'ft', label: 'Feet' }] })
+      }),
+      jsx(ListRow, {
+        title: 'Port',
+        action: jsxs(Select, {
+          value: port,
+          onValueChange: keep('port', setPort),
+          children: [
+            jsx(SelectTrigger, { 'aria-label': 'Port', className: 'w-40', children: jsx(SelectValue, {}) }),
+            jsxs(SelectContent, { children: [jsx(SelectItem, { value: 'harbor', children: 'Harbor' }), jsx(SelectItem, { value: 'lighthouse', children: 'Lighthouse' })] })
+          ]
+        })
+      }),
+      jsx(ListRow, {
+        title: 'Spring tides only',
+        action: jsx(Checkbox, { 'aria-label': 'Spring tides only', checked: spring, onCheckedChange: on => setSpring(on === true) })
+      }),
+      jsx(ListRow, {
+        title: 'Gauge',
+        description: last ? `Last: ${last}` : 'Nothing done yet.',
+        action: jsxs('div', {
+          className: 'flex items-center gap-2',
+          children: [
+            jsx(Tip, { label: 'Read the gauge again', children: jsx(Button, { variant: 'outline', size: 'sm', onClick: () => setOpen(true), children: 'About the gauge' }) }),
+            jsxs(DropdownMenu, {
+              children: [
+                jsx(DropdownMenuTrigger, { asChild: true, children: jsx(Button, { variant: 'outline', size: 'sm', children: 'More' }) }),
+                jsxs(DropdownMenuContent, { children: [jsx(DropdownMenuItem, { onSelect: () => setLast('Recalibrated'), children: 'Recalibrate' }), jsx(DropdownMenuItem, { onSelect: () => setLast('Reset'), children: 'Reset' })] })
+              ]
+            })
+          ]
+        })
+      }),
+      jsx(Dialog, {
+        open,
+        onOpenChange: setOpen,
+        children: jsxs(DialogContent, {
+          children: [jsxs(DialogHeader, { children: [jsx(DialogTitle, { children: 'Harbor gauge' }), jsx(DialogDescription, { children: 'Reads the water level every ten minutes.' })] })]
+        })
+      })
+    ]
+  })
+}
+
 export default {
   id: 'tide-table',
   name: 'Tide Table',
   register(ctx) {
+    ctx.registerSettingsPage?.({
+      id: 'settings',
+      title: 'Tide Table',
+      icon: 'pulse',
+      render: () => jsx(TideSettings, { storage: ctx.storage }),
+      children: [{ id: 'about', title: 'About', render: () => jsx('p', { className: 'text-sm text-muted-foreground', children: 'Tide times for the harbor.' }) }]
+    })
     ctx.registerMany([
       { id: 'page', area: ROUTES_AREA, data: { path: '/tide-table' }, render: () => jsx(TidePage, {}) },
       { id: 'nav', area: SIDEBAR_NAV_AREA, data: { id: 'tide-table', label: 'Tide Table', codicon: 'pulse', path: '/tide-table' } },
@@ -51,6 +153,11 @@ export default {
           colors: { background: '#eef5f3', foreground: '#10231f', primary: '#0f766e', card: '#ffffff', popover: '#ffffff', border: '#c9dcd7', mutedForeground: '#4f6b65', primaryForeground: '#ffffff', destructive: '#b42318' },
           darkColors: { background: '#071a1c', foreground: '#e6f4f1', primary: '#2dd4bf', card: '#0d2629', popover: '#0f2d31', border: '#1d4347', mutedForeground: '#8fb3ad', primaryForeground: '#042f2e', destructive: '#f97066' }
         }
+      },
+      {
+        id: 'look',
+        area: APPEARANCE_AREAS.extra,
+        render: () => jsx('div', { 'data-tide-look': '', children: jsx(ListRow, { title: 'Tide Table', description: 'High tides are drawn in the accent color.' }) })
       },
       { id: 'open', area: PALETTE_AREA, data: { id: 'tide-table.open', label: 'Open Tide Table', action: 'tide-table.jump', keywords: ['tide'], run: () => host.navigate('/tide-table') } },
       { id: 'jump', area: KEYBINDS_AREA, data: { id: 'tide-table.jump', label: 'Open Tide Table', category: 'Tide Table', defaults: ['mod+alt+t'], run: () => host.navigate('/tide-table') } }

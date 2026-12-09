@@ -102,14 +102,17 @@ describe('Tailwind for what plugins draw', () => {
       '.a { color: red; .b { c: "}" } }',
       '/* } */ @media x { .c { d: e } }'
     ])
+    // An escaped quote in a class name is not the start of a string.
+    expect(topLevelRules(".\\[\\&_svg\\:not\\(\\[class\\*\\=\\'size-\\'\\]\\)\\]\\:size-3 svg:not([class*='size-']) { width: 1px }\n.b { c: d }")).toHaveLength(2)
   })
 
   it('compiles the classes a plugin uses, inside the plugin surfaces only', async () => {
-    const { createCompiler, stylesFor, topLevelRules } = await import('../src/renderer/src/plugins/tailwind')
-    // The app bundles Tailwind's theme as text; the test runner hands a stylesheet import nothing, so it is read here.
+    const { createCompiler, stylesFor, topLevelRules, SURFACES } = await import('../src/renderer/src/plugins/tailwind')
+    // The app bundles Tailwind's theme and reset as text; the test runner hands a stylesheet import nothing, so they are read here.
     const theme = readFileSync(resolve(import.meta.dirname, '../node_modules/tailwindcss/theme.css'), 'utf8')
-    const css = await stylesFor(['space-y-3', 'flex', 'text-(--ui-text-tertiary)', 'bg-primary', 'not-a-utility'], createCompiler(theme))
-    const scopeAt = css.indexOf('@scope (.hp-page, .hp-surface) {')
+    const preflight = readFileSync(resolve(import.meta.dirname, '../node_modules/tailwindcss/preflight.css'), 'utf8')
+    const css = await stylesFor(['space-y-3', 'flex', 'text-(--ui-text-tertiary)', 'bg-primary', 'not-a-utility'], createCompiler(theme, preflight))
+    const scopeAt = css.indexOf(`@scope (${SURFACES}) {`)
     expect(scopeAt).toBeGreaterThan(-1)
     const inside = css.slice(scopeAt)
     expect(inside).toContain('.flex')
@@ -118,10 +121,26 @@ describe('Tailwind for what plugins draw', () => {
     expect(inside).toContain('var(--accent-fill)')
     expect(inside).not.toContain('not-a-utility')
     // Nothing outside the scope can style Conduit's own elements: only at-rules that must stand at the top.
-    for (const rule of topLevelRules(css.slice(0, scopeAt))) expect(rule).toMatch(/^(\/\*[^]*?\*\/\s*)?@(property|keyframes|layer)\b/)
+    for (const rule of topLevelRules(css.slice(0, scopeAt))) expect(rule).toMatch(/^(\/\*[^]*?\*\/\s*)?@(property|keyframes)\b/)
     expect(inside).not.toMatch(/:root|:host/)
     // The variables a utility leans on are registered where `@property` is allowed.
     expect(css.slice(0, scopeAt)).toContain('@property --tw-space-y-reverse')
+    // No layers: Conduit's rules are in none, and would beat every layered utility.
+    expect(css).not.toContain('@layer')
+    // The reset comes before the utilities, so a class beats it on order as well as weight.
+    expect(inside.indexOf('box-sizing: border-box')).toBeGreaterThan(-1)
+    expect(inside.indexOf('box-sizing: border-box')).toBeLessThan(inside.indexOf('.flex'))
+    // A surface may carry classes itself (a dialog's panel): each rule is there a second time, for the surface.
+    const own = inside.slice(inside.indexOf(':where(:scope) {'))
+    expect(own).toMatch(/&:is\(\.flex\) \{\s*display: flex/)
+    expect(own).toMatch(/&:is\(\.bg-primary\) \{/)
+  })
+
+  it('opens layers up in order and writes each rule again for the surface', async () => {
+    const { scopeToSurfaces, withoutLayers } = await import('../src/renderer/src/plugins/tailwind')
+    expect(withoutLayers('@layer a, b;\n@layer a { :root, :host { --x: 1 } @layer c { p { m: 0 } } }\n@layer b { .f { d: f } }')).toEqual([':root, :host { --x: 1 }', 'p { m: 0 }', '.f { d: f }'])
+    const css = scopeToSurfaces('@layer a { :root, :host { --x: 1 } *, ::before { b: 0 } @media x { .m { n: o } } }\n@layer b { .f { d: f; &:hover { e: g } } }', '.s, .t')
+    expect(css).toContain('@scope (.s, .t) {\n:scope { --x: 1 }\n*, ::before { b: 0 }\n@media x { .m { n: o } }\n.f { d: f; &:hover { e: g } }\n:where(:scope) {\n&:is(*, ::before) { b: 0 }\n&:is(.f) { d: f; &:hover { e: g } }\n}\n}')
   })
 
   it("names Tailwind's keyframes its own way, so Conduit's pulse keeps its own", async () => {

@@ -11,13 +11,10 @@
 import { QueryClient, useMutation as useMutationWith, useQuery as useQueryWith, type QueryKey, type UseMutationOptions, type UseQueryOptions } from '@tanstack/react-query'
 import { atom, computed, type ReadableAtom } from 'nanostores'
 import {
+  useEffect,
+  useRef,
   useSyncExternalStore,
-  type ButtonHTMLAttributes,
-  type CSSProperties,
-  type HTMLAttributes,
-  type InputHTMLAttributes,
   type ReactNode,
-  type TextareaHTMLAttributes
 } from 'react'
 import '@vscode/codicons/dist/codicon.css'
 import { t } from '@shared/i18n'
@@ -25,7 +22,8 @@ import type { MenuAction, ThemeChoice } from '@shared/ipc'
 import { gateway } from '../gateway'
 import { ACCENT_CHANGED, applyAccent, isHex, readAccent } from '../state/appearance'
 import { KEYBINDS_AREA, PALETTE_AREA } from './commands'
-import { $contributions, ROUTES_AREA, SIDEBAR_NAV_AREA } from './contributions'
+import { $contributions, ROUTES_AREA, SIDEBAR_NAV_AREA, type Contribution } from './contributions'
+import { SETTINGS_PLUGINS_AREA, pluginSettingsHref } from './settingsPages'
 import { $pluginTheme, $themeChoice, chooseThemeMode, choosePluginTheme, clearThemePreview, isDarkColor, listedThemes, previewPluginTheme, THEMES_AREA, type PluginTheme } from './themes'
 
 // --- areas ---------------------------------------------------------------------
@@ -39,14 +37,14 @@ export const WORKSPACE_PAGE_HEADER_AREA = 'workspace.pageHeader'
 export { PALETTE_AREA, KEYBINDS_AREA, THEMES_AREA }
 export const TRANSCRIPT_DIRECTIVE_AREA = 'transcript.directive'
 export const TOOL_MEDIA_RENDERER_AREA = 'transcript.toolMedia'
-export const SETTINGS_PLUGINS_AREA = 'settings.plugins'
+export { SETTINGS_PLUGINS_AREA, pluginSettingsHref }
 export const MODEL_MENU_ROW_AREA = 'modelMenu.row'
 export const APPEARANCE_AREAS = { extra: 'appearance.extra' } as const
 export const SESSION_ROW_AREAS = { leading: 'sessionRow.leading', trailing: 'sessionRow.trailing' } as const
 export const KANBAN_CARD_AREAS = { badges: 'kanban.card.badges' } as const
 
 /** The areas Conduit draws today; a contribution to any other is kept and listed as not shown yet. */
-export const DRAWN_AREAS: ReadonlySet<string> = new Set([ROUTES_AREA, SIDEBAR_NAV_AREA, THEMES_AREA, PALETTE_AREA, KEYBINDS_AREA])
+export const DRAWN_AREAS: ReadonlySet<string> = new Set([ROUTES_AREA, SIDEBAR_NAV_AREA, THEMES_AREA, PALETTE_AREA, KEYBINDS_AREA, SETTINGS_PLUGINS_AREA, APPEARANCE_AREAS.extra])
 
 // --- state -----------------------------------------------------------------------
 
@@ -338,8 +336,10 @@ export function usePluginI18n(id: string): PluginT {
 }
 
 // --- the UI kit ----------------------------------------------------------------------
+// Hermes Desktop's own controls (Button, Dialog, Select, …) come from plugins/controls.ts, which loads with the
+// first plugin; here is only what Conduit draws itself.
 
-export function cn(...parts: unknown[]): string {
+function cn(...parts: unknown[]): string {
   const out: string[] = []
   const add = (part: unknown) => {
     if (!part) return
@@ -349,52 +349,6 @@ export function cn(...parts: unknown[]): string {
   }
   parts.forEach(add)
   return out.join(' ')
-}
-
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: string; size?: string }
-
-export function Button({ variant = 'default', size = 'default', className, type = 'button', ...rest }: ButtonProps) {
-  return <button type={type} className={cn('hp-btn', `hp-btn-${variant}`, `hp-size-${size}`, className)} {...rest} />
-}
-
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn('hp-input', className)} {...rest} />
-}
-
-export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn('hp-input hp-textarea', className)} {...rest} />
-}
-
-export function SearchField({
-  value,
-  onChange,
-  placeholder,
-  className,
-  inputClassName,
-  ...rest
-}: Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> & { onChange: (value: string) => void; inputClassName?: string }) {
-  return (
-    <input
-      type="search"
-      className={cn('hp-input hp-search', className, inputClassName)}
-      value={value}
-      placeholder={placeholder}
-      onChange={event => onChange(event.target.value)}
-      {...rest}
-    />
-  )
-}
-
-export function Badge({ variant = 'default', className, ...rest }: HTMLAttributes<HTMLSpanElement> & { variant?: string }) {
-  return <span className={cn('hp-badge', `hp-badge-${variant}`, className)} {...rest} />
-}
-
-export function Separator({ className }: { className?: string }) {
-  return <hr className={cn('hp-separator', className)} />
-}
-
-export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
-  return <div className={cn('hp-skeleton', className)} style={style} aria-hidden="true" />
 }
 
 export function StatusDot({ tone = 'neutral', className }: { tone?: string; className?: string }) {
@@ -407,51 +361,24 @@ export function GlyphSpinner({ className }: { className?: string }) {
 
 export const Loader = GlyphSpinner
 
-function State({ kind, title, description, action, children, icon }: { kind: string; title?: ReactNode; description?: ReactNode; action?: ReactNode; children?: ReactNode; icon?: ReactNode }) {
-  return (
-    <div className={`hp-state hp-state-${kind}`} role={kind === 'error' ? 'alert' : undefined}>
-      {icon}
-      {title ? <div className="hp-state-title">{title}</div> : null}
-      {description ? <div className="hp-state-text">{description}</div> : null}
-      {children}
-      {action}
-    </div>
-  )
+/**
+ * Hermes Desktop's `Contribute`: a contribution that lives as long as the
+ * component drawing it (a page's own header control), not as long as its plugin.
+ */
+export function Contribute({ area, id, children, order }: { area: string; id: string; children?: ReactNode; order?: number }) {
+  const latest = useRef(children)
+  latest.current = children
+  useEffect(() => {
+    const contribution: Contribution = { id, pluginId: id.split(':')[0], source: 'mount', area, order, render: () => latest.current }
+    $contributions.set([...$contributions.get().filter(each => each.id !== id), contribution])
+    return () => $contributions.set($contributions.get().filter(each => each !== contribution))
+  }, [area, id, order])
+  return null
 }
 
-export function EmptyState(props: { title?: ReactNode; description?: ReactNode; action?: ReactNode; children?: ReactNode; icon?: ReactNode }) {
-  return <State kind="empty" {...props} />
-}
-
-export function ErrorState({
-  error,
-  message,
-  onRetry,
-  ...props
-}: { title?: ReactNode; description?: ReactNode; error?: unknown; message?: ReactNode; onRetry?: () => void; children?: ReactNode }) {
-  const text = props.description ?? message ?? (error instanceof Error ? error.message : error ? String(error) : null)
-  return <State kind="error" {...props} description={text} action={onRetry ? <Button onClick={onRetry}>{t('Try again')}</Button> : null} />
-}
-
-export function Kbd({ children }: { children?: ReactNode }) {
-  return <kbd className="hp-kbd">{children}</kbd>
-}
-
-export function ScrollArea({ className, children, style }: { className?: string; children?: ReactNode; style?: CSSProperties }) {
-  return (
-    <div className={cn('hp-scroll', className)} style={style}>
-      {children}
-    </div>
-  )
-}
-
-export function Tip({ label, content, children }: { label?: string; content?: string; children?: ReactNode }) {
-  return <span title={label ?? content}>{children}</span>
-}
-
-/** A VS Code codicon by name, from the font Hermes Desktop uses (@vscode/codicons). */
-export function Codicon({ name, className, style }: { name?: string; className?: string; style?: CSSProperties }) {
-  return <span className={cn('codicon', name && /^[a-z0-9-]+$/.test(name) ? `codicon-${name}` : 'codicon-circle-outline', className)} style={style} aria-hidden="true" />
+/** Conduit's plugin pages have no header row of their own, so a page's header control is drawn where the page put it. */
+export function WorkspacePageHeaderControl({ children }: { id?: string; children?: ReactNode }) {
+  return <>{children}</>
 }
 
 /** A name Hermes' kit has and this one doesn't yet: a component that draws nothing, a hook that answers nothing. */

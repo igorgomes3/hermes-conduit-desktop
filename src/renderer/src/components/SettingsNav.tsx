@@ -56,7 +56,10 @@ export function SettingsNav({
   matches,
   connection,
   onOpen,
-  onEditProfile
+  onEditProfile,
+  plugins = [],
+  pluginOpen = null,
+  onOpenPlugin
 }: {
   /** The page in the pane, or null while a search's results are there. */
   page: PageId | null
@@ -70,6 +73,11 @@ export function SettingsNav({
   onOpen: (page: PageId) => void
   /** How Hermes works' Edit profile: the profile in use, in Edit Bot; off while there's none to edit. */
   onEditProfile?: () => void
+  /** The settings pages Hermes Desktop plugins registered, listed last; none while a search's results show. */
+  plugins?: readonly { key: string; title: string; icon: string }[]
+  /** The plugin page in the pane, by its key. */
+  pluginOpen?: string | null
+  onOpenPlugin?: (key: string) => void
 }) {
   const groups = SETTINGS_GROUPS.map(group => ({
     title: group.title(),
@@ -126,6 +134,21 @@ export function SettingsNav({
           </ul>
         </section>
       ))}
+      {plugins.length && !matches ? (
+        <section className="settings-nav-group" data-plugin-settings-nav>
+          <h2>{t('Plugins')}</h2>
+          <ul>
+            {plugins.map(each => (
+              <li key={each.key}>
+                <button className="settings-nav-item" aria-current={pluginOpen === each.key ? 'page' : undefined} onClick={() => onOpenPlugin?.(each.key)}>
+                  {each.icon ? <span className={`codicon codicon-${each.icon} settings-nav-codicon`} aria-hidden="true" /> : <Icon name="puzzle" />}
+                  <span className="settings-nav-label">{each.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </nav>
   )
 }

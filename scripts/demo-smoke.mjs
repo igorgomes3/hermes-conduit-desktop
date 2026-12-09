@@ -119,7 +119,7 @@ await check('a call hears the made-up caller and answers', async () => {
 })
 
 // A Hermes Desktop plugin, served only when the address asks for it (demo/plugins/tide-table.js): its page, its
-// styles, its theme, its command and its shortcut, in the built app.
+// styles, its settings page, its Appearance card, its theme, its command and its shortcut, in the built app.
 await page.goto(`${url}?plugins`)
 const backdrop = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--backdrop').trim())
 await check('a Hermes Desktop plugin is listed off, and turns on', async () => {
@@ -143,10 +143,41 @@ await check('its page draws, styled, and answers a click', async () => {
   await page.getByRole('button', { name: 'Mark a tide' }).click()
   await see('Marked 1')
 })
+await check("its settings page is in Settings, drawn with Hermes Desktop's own controls", async () => {
+  await rail('Settings')
+  await page.locator('[data-plugin-settings-nav]').getByRole('button', { name: 'Tide Table' }).click()
+  await page.locator('[data-tide-settings]').waitFor()
+  await page.getByRole('switch', { name: 'Tide alerts' }).click()
+  await page.getByRole('button', { name: 'Feet' }).click()
+  await page.getByRole('combobox', { name: 'Port' }).click()
+  await page.getByRole('option', { name: 'Lighthouse' }).click()
+  await page.getByRole('button', { name: 'More' }).click()
+  // A menu opens outside the plugin's page, and is styled there too: its panel has the padding `p-1` gives.
+  const menu = page.getByRole('menu')
+  const padding = await menu.evaluate(el => getComputedStyle(el).paddingTop)
+  if (padding !== '4px') throw new Error(`the menu's padding is ${padding}, so a control outside the page is not styled`)
+  await page.getByRole('menuitem', { name: 'Recalibrate' }).click()
+  await see('Last: Recalibrated')
+  await page.getByRole('button', { name: 'About the gauge' }).click()
+  // So is a dialog, whose panel carries its classes itself.
+  const position = await page.getByRole('dialog').evaluate(el => getComputedStyle(el).position)
+  if (position !== 'fixed') throw new Error(`the dialog is ${position}, so its own classes did not style it`)
+  await see('Reads the water level every ten minutes.')
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  // A plugin's button is the size its class gives, not the size Conduit gives every button.
+  const size = await page.getByRole('button', { name: 'More' }).evaluate(el => getComputedStyle(el).fontSize)
+  if (size !== '12px') throw new Error(`a plugin's button is ${size}, so Conduit's own rules won over its classes`)
+  await page.getByRole('button', { name: 'About', exact: true }).click()
+  await see('Tide times for the harbor.')
+})
+await check('its card is at the end of Appearance', async () => {
+  await page.getByRole('button', { name: 'Appearance' }).first().click()
+  await page.locator('[data-plugin-appearance="tide-table"] [data-tide-look]').waitFor()
+  await see('High tides are drawn in the accent color.')
+})
 await check("its theme recolors Conduit, and Conduit's own look comes back", async () => {
   const own = await backdrop()
-  await rail('Settings')
-  await page.getByRole('button', { name: 'Appearance' }).first().click()
   await page.getByRole('button', { name: 'Harbor' }).click()
   const themed = await backdrop()
   if (!['#071a1c', '#eef5f3'].includes(themed)) throw new Error(`the backdrop is ${themed} under the plugin's theme`)

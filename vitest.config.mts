@@ -7,6 +7,8 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: '@shared', replacement: resolve(__dirname, 'src/shared') },
+      // Hermes Desktop's UI components, whose own imports start at `@/` (src/vendor/hermes-ui/UPSTREAM.md).
+      { find: /^@\//, replacement: `${resolve(__dirname, 'src/vendor/hermes-ui')}/` },
       // The strings catalog as a file read, not as a 2,7 MB module Vite has to
       // transform for every test file that draws a renderer component
       // (test/stringsCatalog.ts).

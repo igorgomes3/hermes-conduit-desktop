@@ -6,7 +6,8 @@
 import { useEffect } from 'react'
 import { t } from '@shared/i18n'
 import { $plugins, $pluginsServed, refreshPlugins, setPluginEnabled, type PluginRecord } from '../plugins/manager'
-import { askUntil } from '../plugins/contributions'
+import { $contributions, askUntil } from '../plugins/contributions'
+import { openPluginSettings, pluginSettingsPages } from '../plugins/settingsPages'
 import { hostState, useValue } from '../plugins/sdk'
 
 /** How often the list is asked for again while none has been read. */
@@ -25,6 +26,7 @@ function note(plugin: PluginRecord): string | null {
 export function DesktopPluginsSection({ host }: { host?: string }) {
   const plugins = useValue($plugins)
   const served = useValue($pluginsServed)
+  const settings = pluginSettingsPages(useValue($contributions))
   useEffect(() => {
     // While the connection is down the list on screen stands; the window reads again once it is back.
     if (host && hostState.gateway.get() === 'open') void refreshPlugins(host)
@@ -62,6 +64,11 @@ export function DesktopPluginsSection({ host }: { host?: string }) {
               {plugin.packageName ? <div className="meta">{t('Part of the {name} plugin', { name: plugin.packageName })}</div> : null}
               {detail ? <div className={plugin.state === 'failed' ? 'error-text' : 'meta'}>{detail}</div> : null}
             </div>
+            {plugin.id && settings.some(each => each.pluginId === plugin.id) ? (
+              <button className="secondary hp-row-settings" onClick={() => openPluginSettings({ plugin: plugin.id ?? '', page: '' })}>
+                {t('Settings')}
+              </button>
+            ) : null}
             <label className="switch">
               <input
                 type="checkbox"

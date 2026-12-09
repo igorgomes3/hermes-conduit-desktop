@@ -293,6 +293,12 @@ releases; a release only releases.
   thing, and `test/strings.test.ts` fails on a key missing a language.
 - `src/vendor/hermes-shared`: Hermes' own gateway client and wire types,
   copied unchanged under its MIT license (see `UPSTREAM.md` there).
+- `src/renderer/src/plugins`: Hermes Desktop plugins, run in Conduit's
+  window: the kit a plugin imports (`sdk.tsx`), and where each kind of piece
+  it adds is drawn. `src/vendor/hermes-ui`: Hermes Desktop's own controls,
+  which that kit hands a plugin, copied unchanged under its MIT license (see
+  `UPSTREAM.md` there). `test/hermesKit.test.ts` lists what Hermes' kit has
+  and Conduit's doesn't yet.
 
 As in the phone app, logic that both apps need goes in the Conduit plugin,
 and this app draws what it sends.

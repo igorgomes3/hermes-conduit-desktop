@@ -31,7 +31,8 @@ export default defineConfig({
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
     resolve: {
-      alias: { '@shared': resolve(__dirname, 'src/shared') }
+      // `@`: Hermes Desktop's UI components, whose own imports start at `@/` (src/vendor/hermes-ui/UPSTREAM.md).
+      alias: { '@shared': resolve(__dirname, 'src/shared'), '@': resolve(__dirname, 'src/vendor/hermes-ui') }
     },
     plugins: [react()],
     // package.json's version, for what the renderer tells the plugin it is.

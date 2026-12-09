@@ -11,7 +11,7 @@ import { version } from './package.json'
 export default defineConfig({
   root: resolve(__dirname, 'src/renderer/demo'),
   base: './',
-  resolve: { alias: { '@shared': resolve(__dirname, 'src/shared') } },
+  resolve: { alias: { '@shared': resolve(__dirname, 'src/shared'), '@': resolve(__dirname, 'src/vendor/hermes-ui') } },
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   build: {

@@ -59248,5 +59248,50 @@
     "tr": "Eklentisi kapalı",
     "zh-Hans": "其插件已关闭",
     "zh-Hant": "其外掛已關閉"
+  },
+  "This part of the {name} plugin stopped working": {
+    "de": "Dieser Teil des Plugins {name} funktioniert nicht mehr",
+    "es": "Esta parte del plugin {name} dejó de funcionar",
+    "fr": "Cette partie du plugin {name} a cessé de fonctionner",
+    "id": "Bagian plugin {name} ini berhenti berfungsi",
+    "it": "Questa parte del plugin {name} ha smesso di funzionare",
+    "ja": "プラグイン {name} のこの部分が動作しなくなりました",
+    "ko": "{name} 플러그인의 이 부분이 작동을 멈췄어요",
+    "pl": "Ta część wtyczki {name} przestała działać",
+    "pt-BR": "Esta parte do plugin {name} parou de funcionar",
+    "ru": "Эта часть плагина {name} перестала работать",
+    "tr": "{name} eklentisinin bu bölümü çalışmayı durdurdu",
+    "zh-Hans": "插件 {name} 的这一部分已停止工作",
+    "zh-Hant": "外掛 {name} 的這個部分已停止運作"
+  },
+  "Settings of the {name} plugin, drawn by the plugin.": {
+    "de": "Einstellungen des Plugins {name}, vom Plugin selbst dargestellt.",
+    "es": "Ajustes del plugin {name}, dibujados por el propio plugin.",
+    "fr": "Réglages du plugin {name}, affichés par le plugin lui-même.",
+    "id": "Pengaturan plugin {name}, ditampilkan oleh plugin itu sendiri.",
+    "it": "Impostazioni del plugin {name}, mostrate dal plugin stesso.",
+    "ja": "プラグイン {name} の設定です。表示はプラグインが行います。",
+    "ko": "{name} 플러그인의 설정이며, 플러그인이 직접 그려요.",
+    "pl": "Ustawienia wtyczki {name}, wyświetlane przez samą wtyczkę.",
+    "pt-BR": "Ajustes do plugin {name}, desenhados pelo próprio plugin.",
+    "ru": "Настройки плагина {name}, которые показывает сам плагин.",
+    "tr": "{name} eklentisinin ayarları; eklentinin kendisi çizer.",
+    "zh-Hans": "插件 {name} 的设置，由该插件自行绘制。",
+    "zh-Hant": "外掛 {name} 的設定，由該外掛自行繪製。"
+  },
+  "General": {
+    "de": "Allgemein",
+    "es": "General",
+    "fr": "Général",
+    "id": "Umum",
+    "it": "Generale",
+    "ja": "一般",
+    "ko": "일반",
+    "pl": "Ogólne",
+    "pt-BR": "Geral",
+    "ru": "Основные",
+    "tr": "Genel",
+    "zh-Hans": "通用",
+    "zh-Hant": "一般"
   }
 }

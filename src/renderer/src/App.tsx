@@ -311,6 +311,8 @@ import { refreshPlugins, unloadAllPlugins } from './plugins/manager'
 import { hostState, setActionRunner, setNavigator, useValue } from './plugins/sdk'
 import { commandFor } from './plugins/commands'
 import { refreshKeptTheme } from './plugins/themes'
+import { $pluginSettingsRequest, entryFor, openPluginSettings, pluginSettingsPages, pluginSettingsTarget } from './plugins/settingsPages'
+import { PluginSettingsPage } from './components/PluginSettingsPage'
 import { fallbackAfterUnpin, launchInstead, pinnedSections, readRailLayout, resolveInitialSection, setSectionPinned, writeRailLayout, type RailLayout, type RailSection } from './state/railSections'
 import { CallTranscriptSheet } from './components/CallTranscriptSheet'
 import { loadChatCalls, type CallTranscript, type ChatCall } from './state/voiceCalls'
@@ -585,6 +587,13 @@ function Shell({
   useEffect(() => {
     // `host.navigate`: a plugin's own route opens its page; any other path is Hermes Desktop's and goes nowhere here yet.
     setNavigator(path => {
+      // Hermes Desktop's link to a plugin's settings page opens it in Conduit's Settings.
+      const settings = pluginSettingsTarget(path)
+      if (settings) {
+        openPluginSettings(settings)
+        setSection('settings')
+        return
+      }
       if (!routeFor($contributions.get(), path)) return
       setPluginPath(path)
       setSection('plugin')
@@ -4842,6 +4851,19 @@ function Settings({
   const [speed, setSpeed] = useState(readAloudSpeed)
   // 'main' is Settings with no page asked for: a search's results while it holds words, else the page shown last.
   const [page, setPage] = useState<SettingsPage>('main')
+  // A Hermes Desktop plugin's settings page (plugins/settingsPages.ts): the one in the pane, over `page`, and its sub-page.
+  const pluginEntries = pluginSettingsPages(useValue($contributions))
+  const [pluginPage, setPluginPage] = useState<{ key: string; sub: string } | null>(null)
+  const pluginRequest = useValue($pluginSettingsRequest)
+  const pluginRequestTaken = useRef(0)
+  useEffect(() => {
+    if (!pluginRequest || pluginRequestTaken.current === pluginRequest.n) return
+    const entry = entryFor(pluginSettingsPages($contributions.get()), pluginRequest)
+    if (!entry) return
+    pluginRequestTaken.current = pluginRequest.n
+    setPluginPage({ key: entry.key, sub: pluginRequest.page })
+  }, [pluginRequest, pluginEntries.length])
+  const pluginEntry = pluginPage ? (pluginEntries.find(each => each.key === pluginPage.key) ?? null) : null
   const [lastPage, setLastPage] = useState(lastSettingsPage)
   useEffect(() => {
     if (page === 'main') return
@@ -5015,6 +5037,7 @@ function Settings({
           query={query}
           onQuery={typed => {
             setQuery(typed)
+            setPluginPage(null)
             setPage('main')
           }}
           onFocus={() => {
@@ -5032,16 +5055,20 @@ function Settings({
           }}
         />
         <SettingsNav
-          page={view === 'main' ? null : view}
+          page={view === 'main' || pluginEntry ? null : view}
           shown={pageShown}
           disabled={pageOff}
           matches={matches}
           connection={connection}
           onOpen={to => {
             opened.current = null
+            setPluginPage(null)
             setPage(to)
           }}
           onEditProfile={onEditProfile}
+          plugins={pluginEntries}
+          pluginOpen={pluginEntry?.key ?? null}
+          onOpenPlugin={key => setPluginPage({ key, sub: '' })}
         />
       </aside>
       {/* A page's own Back only while a search's results wait behind it: the sidebar shows where you are. */}
@@ -5050,6 +5077,9 @@ function Settings({
       </SettingsBackShown.Provider>
     </div>
   )
+  // A plugin's settings page stands in the pane until another page is picked or a search starts; it goes with its plugin.
+  if (pluginEntry && pluginPage && !searching)
+    return frame(<PluginSettingsPage entry={pluginEntry} sub={pluginPage.sub} onSub={sub => setPluginPage({ key: pluginEntry.key, sub })} />)
   if (view === 'voice' && voicePage)
     return (
       frame(<>

@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { t } from '@shared/i18n'
 import type { ThemeChoice } from '@shared/ipc'
-import { $contributions } from '../plugins/contributions'
-import { useValue } from '../plugins/sdk'
+import { $contributions, contributionsIn } from '../plugins/contributions'
+import { APPEARANCE_AREAS, useValue } from '../plugins/sdk'
+import { PluginPiece } from './PluginPiece'
 import { $pluginTheme, $themeChoice, chooseThemeMode, choosePluginTheme, listedThemes } from '../plugins/themes'
 import {
   ACCENTS,
@@ -131,7 +132,9 @@ export function AppearancePage({
   const theme = useValue($themeChoice)
   // The themes Hermes Desktop plugins bring (plugins/themes.ts), and the one in use.
   const pluginTheme = useValue($pluginTheme)
-  const themes = listedThemes(useValue($contributions), pluginTheme)
+  const contributions = useValue($contributions)
+  const themes = listedThemes(contributions, pluginTheme)
+  const extras = contributionsIn(contributions, APPEARANCE_AREAS.extra).filter(each => typeof each.render === 'function')
   const [accent, setAccent] = useState<Accent>(readAccent)
   const [lastCustom, setLastCustom] = useState(readLastCustom)
   const [font, setFont] = useState<ChatFontStyle>(readChatFont)
@@ -342,6 +345,13 @@ export function AppearancePage({
           {t('Hermes replies like this.')}
         </p>
       </section>
+
+      {/* What Hermes Desktop plugins add to Appearance (`APPEARANCE_AREAS.extra`), each in its own card. */}
+      {extras.map(extra => (
+        <section key={extra.id} className="pset-section" data-plugin-appearance={extra.pluginId}>
+          <PluginPiece pluginId={extra.pluginId} pieceKey={extra.id} render={() => extra.render?.()} what="its Appearance card" />
+        </section>
+      ))}
     </div>
   )
 }

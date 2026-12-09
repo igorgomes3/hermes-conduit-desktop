@@ -105,9 +105,16 @@ function shimUrl(namespace: Record<string, unknown>): { url: string; release: ()
 
 let reactShims: Record<string, string> | null = null
 
-/** The kit a plugin gets: Conduit's, with a stand-in for each name it imports that Conduit lacks. */
-export function kitFor(source: string): { kit: Record<string, unknown>; missing: string[] } {
-  const kit: Record<string, unknown> = { ...sdk }
+/** Hermes Desktop's own controls (plugins/controls.ts), fetched with the first plugin and kept. */
+let controls: Promise<Record<string, unknown>> | null = null
+export const loadControls = (): Promise<Record<string, unknown>> => (controls ??= import('./controls').then(module => ({ ...module })))
+
+/**
+ * The kit a plugin gets: Conduit's, Hermes Desktop's own controls over it
+ * (`more`), and a stand-in for each name it imports that neither has.
+ */
+export function kitFor(source: string, more: Record<string, unknown> = {}): { kit: Record<string, unknown>; missing: string[] } {
+  const kit: Record<string, unknown> = { ...sdk, ...more }
   const missing = namedImports(source, '@hermes/plugin-sdk').filter(name => !(name in kit))
   for (const name of missing) kit[name] = sdk.stubFor(name)
   return { kit, missing }
@@ -121,7 +128,7 @@ async function importPlugin(source: string): Promise<{ plugin: unknown; missing:
     'react/jsx-runtime': shimUrl(jsxRuntime as unknown as Record<string, unknown>).url,
     'react/jsx-dev-runtime': shimUrl(jsxDevRuntime as unknown as Record<string, unknown>).url
   }
-  const { kit, missing } = kitFor(source)
+  const { kit, missing } = kitFor(source, await loadControls())
   const kitShim = shimUrl(kit)
   const url = URL.createObjectURL(new Blob([rewriteImports(source, { ...reactShims, '@hermes/plugin-sdk': kitShim.url })], { type: 'text/javascript' }))
   // The kit's address and slot stay for as long as the plugin may import them again (a lazy `import('@hermes/plugin-sdk')`

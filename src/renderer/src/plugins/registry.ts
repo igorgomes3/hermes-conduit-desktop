@@ -106,8 +106,8 @@ export function createPluginContext({ id, host }: PluginContextOptions): { ctx: 
     source,
     register,
     registerMany,
-    registerSettingsPage: (page: { id: string; title?: string; render?: () => ReactNode }) =>
-      register({ id: `settings:${page.id}`, area: SETTINGS_PLUGINS_AREA, title: page.title, render: page.render, data: page }),
+    registerSettingsPage: (page: { id: string; title?: string; order?: number; render?: () => ReactNode }) =>
+      register({ id: `settings:${page.id}`, area: SETTINGS_PLUGINS_AREA, title: page.title, order: page.order, render: page.render, data: page }),
     rest,
     socket,
     onEvent: (type: string, listener: Parameters<typeof sdkHost.onEvent>[1]) => tracked(sdkHost.onEvent(type, listener)),

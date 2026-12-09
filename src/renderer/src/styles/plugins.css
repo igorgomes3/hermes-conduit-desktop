@@ -3,8 +3,17 @@
  * Hermes Desktop's theme variables; inside anything a plugin draws they stand
  * for Conduit's own colours, so a plugin follows Conduit's theme and accent.
  */
+/*
+ * Besides a plugin's own surfaces: what Hermes Desktop's controls (the kit's
+ * dialogs, menus, selects, popovers and tooltips, src/vendor/hermes-ui) mount
+ * at the end of the page. Conduit draws none of those itself, so each is a
+ * plugin's. plugins/tailwind.ts keeps the same list (SURFACES).
+ */
 .hp-surface,
-.hp-page {
+.hp-page,
+[data-radix-popper-content-wrapper],
+[data-slot='dialog-overlay'],
+[data-slot='dialog-content'] {
   --ui-text: var(--text);
   --ui-text-primary: var(--text);
   --ui-text-secondary: var(--text-2);
@@ -25,6 +34,7 @@
   --ui-surface: var(--surface);
   --ui-surface-active: var(--surface-hover);
   --chrome-action-hover: var(--surface-hover);
+  --composer-control-size: 1.5rem;
   --ui-red: var(--danger);
   --ui-error: var(--danger);
   --ui-danger: var(--danger);
@@ -35,7 +45,42 @@
   --foreground: var(--text);
   --background: var(--menu);
   --font-mono: var(--mono);
+  /* What Hermes Desktop's own controls read (src/vendor/hermes-ui). */
+  --ui-base: var(--text);
+  --ui-stroke-tertiary: var(--line);
+  --ui-row-hover-background: var(--surface-hover);
+  --ui-control-hover-background: var(--surface-hover);
+  --ui-control-active-background: var(--surface-hover);
+  --ui-chat-bubble-background: var(--menu);
+  --popover-surface: var(--menu);
+  --theme-primary: var(--accent-fill);
+  --dt-background: var(--menu);
+  --dt-foreground: var(--text);
+  --dt-input: var(--line-strong);
+  --dt-destructive: var(--danger);
+  --dt-primary-solid: var(--accent-fill);
+  --dt-primary-solid-foreground: var(--accent-ink);
+  --dt-font-kbd: var(--font);
+  --conversation-text-font-size: 13px;
+  --conversation-tool-font-size: 11px;
+  --conversation-caption-font-size: 12px;
+  --conversation-caption-line-height: 16px;
+  --dialog-body-padding: 1.25rem;
+  --dialog-body-gap: 1.25rem;
+  --titlebar-control-size: 24px;
+  --titlebar-control-height: 24px;
+  --titlebar-icon-size: 14px;
+  /* Above Conduit's own sheets and menus (app.css tops out at 1100). */
+  --z-modal-backdrop: 1200;
+  --z-modal: 1210;
+  --z-modal-popover: 1220;
+  --z-over-modal: 1300;
   color: var(--text);
+}
+
+/* A floating layer a plugin's control opened sits above Conduit's own, and never takes the page's text color off. */
+[data-radix-popper-content-wrapper] {
+  z-index: 1220 !important;
 }
 
 /*
@@ -98,110 +143,8 @@
   font-weight: 600;
 }
 
-/* The kit's components (plugins/sdk.tsx). */
-.hp-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 9px;
-  background: var(--accent-fill);
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 550;
-  cursor: pointer;
-}
-.hp-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.hp-btn-outline {
-  background: transparent;
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.hp-btn-secondary,
-.hp-btn-chip {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-.hp-btn-ghost,
-.hp-btn-text,
-.hp-btn-link {
-  background: transparent;
-  color: var(--text-2);
-}
-.hp-btn-destructive {
-  background: var(--danger);
-  color: #fff;
-}
-.hp-btn-outline:hover,
-.hp-btn-ghost:hover,
-.hp-btn-secondary:hover {
-  background: var(--surface-hover);
-}
-.hp-size-sm,
-.hp-size-xs {
-  padding: 3px 9px;
-  font-size: 12px;
-}
-.hp-size-lg {
-  padding: 8px 20px;
-  font-size: 14px;
-}
-.hp-input {
-  width: 100%;
-  padding: 7px 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  background: var(--field);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-}
-.hp-input:focus-visible {
-  outline: 2px solid var(--accent-line);
-  border-color: var(--accent);
-}
-.hp-textarea {
-  min-height: 80px;
-  resize: vertical;
-}
-.hp-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--surface-hover);
-  color: var(--text-2);
-  font-size: 11.5px;
-  font-weight: 550;
-}
-.hp-badge-destructive {
-  background: color-mix(in srgb, var(--danger) 18%, transparent);
-  color: var(--danger);
-}
-.hp-separator {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 12px 0;
-}
-.hp-skeleton {
-  min-height: 16px;
-  border-radius: 8px;
-  background: var(--surface-hover);
-  animation: hp-pulse 1.4s ease-in-out infinite;
-}
-@keyframes hp-pulse {
-  50% {
-    opacity: 0.45;
-  }
-}
+/* The kit's own pieces (plugins/sdk.tsx); Hermes Desktop's controls style themselves (src/vendor/hermes-ui). */
 @media (prefers-reduced-motion: reduce) {
-  .hp-skeleton,
   .hp-spinner {
     animation: none;
   }
@@ -256,15 +199,6 @@
   max-width: 52ch;
   color: var(--text-3);
 }
-.hp-kbd {
-  padding: 1px 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: 5px;
-  font: 11.5px var(--mono);
-}
-.hp-scroll {
-  overflow: auto;
-}
 .hp-notices {
   position: sticky;
   bottom: 0;
@@ -305,4 +239,21 @@
 /* Settings > Appearance: the themes plugins bring can be many, so the row wraps. */
 .segmented.wraps {
   flex-wrap: wrap;
+}
+
+/* A plugin's piece inside a Conduit page (components/PluginPiece.tsx), and its row in Settings' sidebar. */
+.hp-piece {
+  min-width: 0;
+}
+.settings-nav-codicon {
+  flex: none;
+  width: 16px;
+  font-size: 16px;
+  opacity: 0.8;
+}
+.plugin-settings-tabs {
+  margin: 4px 0 12px;
+}
+.hp-row-settings {
+  margin-right: 56px;
 }

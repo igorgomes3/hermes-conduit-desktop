@@ -41,13 +41,16 @@ export const paneOfTab = (tab: string | null | undefined): string | null => (tab
 
 /** The pane on screen, by its key: the side panel sets it, a plugin reads it through `host.paneVisibility`. */
 export const $shownPane = atom<string | null>(null)
+/** False while another section covers the chats: the side panel stays mounted behind it, but nothing of it is on screen. */
+export const $chatsOnScreen = atom(true)
 
+// One small atom per pane id ever asked about, kept for the window's life: a plugin may hold the atom past its own unload.
 const visible = new Map<string, ReadableAtom<boolean>>()
-/** `host.paneVisibility`: true while that pane is the side panel's shown tab. Kept per id, so a call while drawing is safe. */
+/** `host.paneVisibility`: true while that pane is the side panel's shown tab and the chats are the section shown. Kept per id, so a call while drawing is safe. */
 export function paneVisibility(id: string): ReadableAtom<boolean> {
   let seen = visible.get(id)
   if (!seen) {
-    seen = computed($shownPane, shown => shown === id)
+    seen = computed([$shownPane, $chatsOnScreen], (shown, onScreen) => onScreen && shown === id)
     visible.set(id, seen)
   }
   return seen

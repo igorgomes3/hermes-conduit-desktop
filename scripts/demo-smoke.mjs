@@ -235,8 +235,16 @@ await check("its pane is a tab of the side panel beside a chat", async () => {
   if (size !== '18px') throw new Error(`the pane's title is ${size}, so its Tailwind classes did not style it`)
   await panel.getByRole('button', { name: 'Add a note' }).click()
   await see('Notes: 1')
-  // Another tab takes its place, and Close hides the panel.
+  // Another tab takes its place, the pane comes back by its tab, and Close hides the panel.
+  await page.getByRole('tab', { name: 'In This Chat' }).click()
+  await panel.waitFor({ state: 'detached' })
   await page.getByRole('tab', { name: 'Tide log' }).click()
+  await panel.locator('[data-tide-log]').waitFor()
+  // Another section covers the chats: the plugin is told its pane is off screen.
+  await rail('Settings')
+  await page.waitForFunction(() => document.querySelector('[data-tide-log]')?.textContent?.includes('Not on screen.'))
+  await rail('Chats')
+  await see('On screen beside the chat.')
   await panel.getByRole('button', { name: 'Close' }).click()
   await panel.waitFor({ state: 'detached' })
 })

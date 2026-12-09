@@ -307,7 +307,7 @@ import { TerminalSettings } from './components/TerminalSettings'
 import { SectionRail } from './components/SectionRail'
 import { HermesPluginPage } from './components/HermesPluginPage'
 import { $contributions, pluginNavItems, routeFor } from './plugins/contributions'
-import { paneOfTab, paneTab, pluginPanes } from './plugins/panes'
+import { $chatsOnScreen, paneOfTab, paneTab, pluginPanes } from './plugins/panes'
 import { PluginPanePanel } from './components/PluginPanePanel'
 import { refreshPlugins, unloadAllPlugins } from './plugins/manager'
 import { hostState, setActionRunner, setNavigator, useValue } from './plugins/sdk'
@@ -1676,6 +1676,17 @@ function Shell({
     ...panes.map(pane => paneTab(pane.key))
   ]
   const shownPane = paneOpen ? (panes.find(pane => pane.key === paneOpen) ?? null) : null
+  // A pane that was here and went (its plugin turned off, its dashboard left) is closed, as a closed tab is: the bot's
+  // kept tab then says so, and turning the plugin on again doesn't open it unasked. A kept pane not seen yet (plugins
+  // still loading at launch) waits for its plugin.
+  // The chats stay mounted behind another section (KeptPane), so a pane there is drawn but not on screen.
+  useEffect(() => $chatsOnScreen.set(section === 'chats'), [section])
+  const paneSeen = useRef<string | null>(null)
+  useEffect(() => {
+    if (shownPane) paneSeen.current = shownPane.key
+    else if (paneOpen && paneSeen.current === paneOpen) setPaneOpen(null)
+    if (!paneOpen) paneSeen.current = null
+  }, [paneOpen, shownPane])
   const shownTab: PanelTab | null = artifactsOpen && selected.id ? 'chat' : workPanelUp ? 'work' : filesOpen && chat.cwd ? 'files' : browserOpen && browserBot ? 'browser' : shownPane ? paneTab(shownPane.key) : null
   const lastTab = useRef<PanelTab>('work')
   // Set by an explicit pick, so a pick made with the move to another bot (a Needs you row opening its Work) is that bot's.

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Contribution } from '../src/renderer/src/plugins/contributions'
-import { $shownPane, paneOfTab, paneTab, paneVisibility, pluginPanes } from '../src/renderer/src/plugins/panes'
+import { $chatsOnScreen, $shownPane, paneOfTab, paneTab, paneVisibility, pluginPanes } from '../src/renderer/src/plugins/panes'
 import { readBotPanelTab, writeBotPanelTab } from '../src/renderer/src/state/botPanelTab'
 
 const pane = (id: string, extra: Partial<Contribution> = {}, data: Record<string, unknown> = {}): Contribution => ({
@@ -58,6 +58,11 @@ describe("plugins' panes", () => {
     $shownPane.set('tides:log')
     expect(seen.get()).toBe(true)
     expect(paneVisibility('tides:other').get()).toBe(false)
+    // Another section covers the chats: drawn still, but not on screen.
+    $chatsOnScreen.set(false)
+    expect(seen.get()).toBe(false)
+    $chatsOnScreen.set(true)
+    expect(seen.get()).toBe(true)
     $shownPane.set(null)
     expect(seen.get()).toBe(false)
   })

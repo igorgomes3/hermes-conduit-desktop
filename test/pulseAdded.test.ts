@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { remarkDesktopCards, withSpokenCards } from '../src/renderer/src/state/desktopCards'
 import { withoutBoardLines } from '../src/renderer/src/state/media'
 import { plainLine, previewText } from '../src/renderer/src/state/text'
-import { isPulseAddedLine, pulseAdded, pulseAddedText } from '../src/renderer/src/state/pulseAdded'
+import { isPulseAddedLine, pulseAdded, pulseAddedText, withPulseAddedSaid } from '../src/renderer/src/state/pulseAdded'
 import { briefFoldKey, clearedTitle, foldBrief, foldsAway, isPutAwayByCalendar, readFoldedBriefs, type PulseCard } from '../src/renderer/src/state/pulse'
 
 const line = ({ node }: { node?: { properties?: Record<string, unknown> } }) =>
@@ -82,6 +82,39 @@ describe('the line for something added to Pulse (phone issue 4193)', () => {
     // A copied attribute name in capitals is drawn as a card, so it stays in what's copied.
     expect(isPulseAddedLine('::conduit-pulse{ID="12" AT="1796720400"}')).toBe(false)
     expect(withSpokenCards('On it. ::conduit-pulse{id="12" at="1796720400"}')).toBe('On it. ')
+  })
+
+  it('says the line only where the chat draws it in a preview', () => {
+    // A closed directive drawn as a card (no code, and no id with a time) isn't the line: the preview keeps it as it reads.
+    expect(previewText('On it. ::conduit-pulse{id="x" at="1"}')).toBe('On it. ::conduit-pulse{id="x" at="1"}')
+    // A body the chat's parser doesn't read (whole `key="value"` pairs only) is a card too, not the line.
+    expect(previewText('On it. ::conduit-pulse{error="past" oops}')).toBe('On it. ::conduit-pulse{error="past" oops}')
+    // One in a code span is an example there, as in the reply.
+    expect(previewText('Example: `a ::conduit-pulse{id="12" at="1796720400"}` there')).toBe('Example: `a ::conduit-pulse{id="12" at="1796720400"}` there')
+    // So is one in a quote, which the reply keeps as text.
+    expect(previewText('> ::conduit-pulse{error="past"}')).toBe('> ::conduit-pulse{error="past"}')
+    // A preview cut exactly at the directive, before its brace, leaves no fragment in the list line.
+    expect(previewText('On it. ::conduit-pulse')).toBe('On it.')
+    // A tail cut inside the body keeps the loose reading, as before.
+    expect(previewText('On it. ::conduit-pulse{error="pa')).toBe('On it. Not added to Pulse.')
+  })
+
+  it('reads a `|` as a table only where the chat draws one, and a span or fence that opened above the line', () => {
+    // A `|` in prose is not a table (media.ts's `tableLines`): the line is still said.
+    expect(previewText('Choose `a | b`, done. ::conduit-pulse{id="12" at="1796720400"}')).toBe('Choose `a | b`, done. Added to Pulse.')
+    // A real table's cell keeps the directive, as the chat keeps it.
+    expect(previewText('| Step | When |\n| --- | --- |\n| One | ::conduit-pulse{id="12" at="1796720400"} |')).toContain(
+      '::conduit-pulse{id="12" at="1796720400"}'
+    )
+    // A code span that opened on an earlier line of the paragraph keeps it too: the chat draws one across a soft break.
+    expect(previewText('Use `cmd\n::conduit-pulse{error="past"}`')).toBe('Use `cmd ::conduit-pulse{error="past"}`')
+    // A fence is closed only by its own marker, at least as long: `~~~` does not close a ``` fence.
+    expect(previewText('```\n::conduit-pulse{error="past"}\n~~~')).toContain('::conduit-pulse{error="past"}')
+    // An indented ``` is an indented code line, not a fence: the line after it is a paragraph, so it is said.
+    expect(previewText('Before.\n    ```\n::conduit-pulse{error="past"}')).toBe('Before. ``` Not added to Pulse.')
+    // A preview cut at the bare name with trailing whitespace leaves nothing either (the fold's whitespace is dropped).
+    expect(withPulseAddedSaid('On it. ::conduit-pulse ')).toBe('On it. ')
+    expect(previewText('On it. ::conduit-pulse ')).toBe('On it.')
   })
 })
 

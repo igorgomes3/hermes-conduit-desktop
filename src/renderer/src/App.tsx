@@ -3173,7 +3173,7 @@ function Shell({
       const bot = !id && opensWork(row) ? otherBots.find(o => o.host === row.host && sameProfileAs(o.bot.name, row.profile)) : undefined
       if (bot) return openOtherBot(bot)
       if (!id) return
-      openDocked({ host: row.host, id, profile: known?.profile ?? row.profile, title: known?.title ?? row.title })
+      openDocked(known ? farChatWindow(known) : { host: row.host, id, profile: row.profile, title: row.title })
     },
     [otherChats, openDocked, groupChats.before, groupChats.after, otherBots, openOtherBot]
   )
@@ -3192,7 +3192,7 @@ function Shell({
       setChatProfile(null)
       setOtherProfile({ host: tile.host, name: tile.bot.name })
       const newest = otherChats.filter(r => r.host === tile.host && same(r.profile)).sort((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0))[0]
-      if (newest) openDocked({ host: newest.host, id: newest.id, profile: newest.profile, title: newest.title })
+      if (newest) openDocked(farChatWindow(newest))
       // A bot with no chats there yet starts a new chat in place, as this dashboard's faces do; not before that
       // dashboard's chats are first read, when it may have some.
       else if (keptChatsRead.has(tile.host)) {

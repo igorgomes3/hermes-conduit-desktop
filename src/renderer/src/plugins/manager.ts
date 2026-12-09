@@ -1,0 +1,304 @@
+/**
+ * Hermes Desktop plugins in Conduit: found on the dashboard on screen, each
+ * one off until the user turns it on here, then run in this window as Hermes
+ * Desktop runs it.
+ *
+ * They are listed and read through the Conduit plugin
+ * (`/api/plugins/conduit_push/desktop-plugins`, plugin 0.247+), which answers
+ * on every kind of host. Without it, Hermes' own routes are tried
+ * (`/api/desktop-plugins/*`, its Webapp only, Hermes after 1.0.0).
+ *
+ * A plugin that is on has this window's access, as it has Hermes Desktop's:
+ * that is why none loads by default, whatever its own `defaultEnabled` says.
+ * The one thing checked is what it imports (imports.ts).
+ */
+import { atom } from 'nanostores'
+import * as React from 'react'
+import * as jsxDevRuntime from 'react/jsx-dev-runtime'
+import * as jsxRuntime from 'react/jsx-runtime'
+import { GatewayError, shownHostHttp } from '../gateway'
+import { namedImports, rewriteImports } from './imports'
+import { $contributions } from './contributions'
+import { createPluginContext } from './registry'
+import * as sdk from './sdk'
+
+export interface PluginRecord {
+  host: string
+  /** Its folder under desktop-plugins, which Hermes keeps equal to its id. */
+  folder: string
+  /** Where its file is read: the Conduit plugin's route by name, or Hermes' own by path. */
+  file: { via: 'conduit' } | { via: 'hermes'; path: string }
+  /** The agent package it is the desktop half of, when it is one. */
+  packageName?: string
+  enabled: boolean
+  state: 'off' | 'loading' | 'on' | 'failed'
+  id?: string
+  name?: string
+  error?: string
+  /** Names it imports that Conduit's kit doesn't have yet. */
+  missing: string[]
+  /** Areas it contributes to that Conduit doesn't draw yet. */
+  notShown: string[]
+}
+
+export const $plugins = atom<PluginRecord[]>([])
+/** Whether the dashboard on screen serves desktop plugins at all: null until asked. */
+export const $pluginsServed = atom<boolean | null>(null)
+
+const ENABLED_KEY = 'conduit.hermesPlugins.v1'
+const IMPORT_TIMEOUT_MS = 10_000
+const SOURCE_MAX_BYTES = 16 * 1024 * 1024
+
+const keyOf = (host: string, folder: string) => `${host}\n${folder}`
+
+function readEnabled(): Record<string, true> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(ENABLED_KEY) ?? '{}') as unknown
+    return kept && typeof kept === 'object' && !Array.isArray(kept) ? (kept as Record<string, true>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeEnabled(host: string, folder: string, on: boolean): void {
+  const kept = readEnabled()
+  if (on) kept[keyOf(host, folder)] = true
+  else delete kept[keyOf(host, folder)]
+  try {
+    localStorage.setItem(ENABLED_KEY, JSON.stringify(kept))
+  } catch {
+    // Kept for this run only.
+  }
+}
+
+function patch(host: string, folder: string, change: Partial<PluginRecord>): void {
+  $plugins.set($plugins.get().map(each => (each.host === host && each.folder === folder ? { ...each, ...change } : each)))
+}
+
+// --- modules ---------------------------------------------------------------------
+
+const NAMESPACES = '__CONDUIT_PLUGIN_NAMESPACES__'
+let shimCount = 0
+
+/** An ESM module at a blob address that re-exports `namespace`'s members by name, as Hermes Desktop's shims do. */
+function shimUrl(namespace: Record<string, unknown>): string {
+  const store = ((globalThis as Record<string, unknown>)[NAMESPACES] ??= {}) as Record<string, unknown>
+  const slot = `n${++shimCount}`
+  store[slot] = namespace
+  const names = Object.keys(namespace).filter(name => name !== 'default' && /^[A-Za-z_$][\w$]*$/.test(name))
+  const source =
+    `const m = globalThis.${NAMESPACES}.${slot};\n` +
+    `export default m.default ?? m;\n` +
+    (names.length ? `export const { ${names.join(', ')} } = m;\n` : '')
+  return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+}
+
+let reactShims: Record<string, string> | null = null
+
+/** The kit a plugin gets: Conduit's, with a stand-in for each name it imports that Conduit lacks. */
+export function kitFor(source: string): { kit: Record<string, unknown>; missing: string[] } {
+  const kit: Record<string, unknown> = { ...sdk }
+  const missing = namedImports(source, '@hermes/plugin-sdk').filter(name => !(name in kit))
+  for (const name of missing) kit[name] = sdk.stubFor(name)
+  return { kit, missing }
+}
+
+async function importPlugin(source: string): Promise<{ plugin: unknown; missing: string[] }> {
+  reactShims ??= {
+    react: shimUrl(React as unknown as Record<string, unknown>),
+    'react/jsx-runtime': shimUrl(jsxRuntime as unknown as Record<string, unknown>),
+    'react/jsx-dev-runtime': shimUrl(jsxDevRuntime as unknown as Record<string, unknown>)
+  }
+  const { kit, missing } = kitFor(source)
+  const kitUrl = shimUrl(kit)
+  const url = URL.createObjectURL(new Blob([rewriteImports(source, { ...reactShims, '@hermes/plugin-sdk': kitUrl })], { type: 'text/javascript' }))
+  let timer = 0
+  try {
+    const module = (await Promise.race([
+      import(/* @vite-ignore */ url),
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error('import timed out')), IMPORT_TIMEOUT_MS)
+      })
+    ])) as { default?: unknown }
+    return { plugin: module.default, missing }
+  } finally {
+    window.clearTimeout(timer)
+    URL.revokeObjectURL(url)
+    URL.revokeObjectURL(kitUrl)
+  }
+}
+
+// --- loading ---------------------------------------------------------------------
+
+const loaded = new Map<string, () => void>()
+/** The newest load of each plugin: an older one still on its way gives up, so two never register (and only one could be disposed). */
+const loadCount = new Map<string, number>()
+
+function unload(host: string, folder: string): void {
+  const key = keyOf(host, folder)
+  loadCount.set(key, (loadCount.get(key) ?? 0) + 1)
+  const dispose = loaded.get(key)
+  loaded.delete(key)
+  dispose?.()
+  if (dispose && !loaded.size) void import('./tailwind').then(styles => loaded.size || styles.stopPluginStyles())
+}
+
+interface ReadAnswer {
+  text?: string
+  truncated?: boolean
+}
+
+const CONDUIT_ROUTE = '/api/plugins/conduit_push/desktop-plugins'
+const HERMES_ROUTE = '/api/desktop-plugins'
+
+async function readSource(record: PluginRecord): Promise<string> {
+  const path =
+    record.file.via === 'conduit'
+      ? `${CONDUIT_ROUTE}/source?${new URLSearchParams({ name: record.folder })}`
+      : `${HERMES_ROUTE}/read?${new URLSearchParams({ path: record.file.path })}`
+  const answer = await shownHostHttp(record.host)<ReadAnswer>('GET', path)
+  if (typeof answer.text !== 'string' || answer.truncated) throw new Error('The plugin’s file could not be read whole')
+  if (answer.text.length > SOURCE_MAX_BYTES) throw new Error('The plugin’s file is larger than 16 MB')
+  return answer.text
+}
+
+async function load(record: PluginRecord): Promise<void> {
+  const { host, folder } = record
+  const key = keyOf(host, folder)
+  unload(host, folder)
+  const mine = loadCount.get(key)
+  const current = () => loadCount.get(key) === mine && $plugins.get().some(each => each.host === host && each.folder === folder && each.enabled)
+  patch(host, folder, { state: 'loading', error: undefined })
+  try {
+    const { plugin, missing } = await importPlugin(await readSource(record))
+    const shape = plugin as { id?: unknown; name?: unknown; register?: unknown } | null
+    if (!shape || typeof shape.id !== 'string' || typeof shape.register !== 'function') {
+      throw new Error('The file’s default export is not a plugin ({ id, register })')
+    }
+    // Turned off, loaded again, or its dashboard left, while it was read.
+    if (!current()) return
+    const taken = $plugins.get().find(each => each.state === 'on' && each.id === shape.id && !(each.host === host && each.folder === folder))
+    if (taken) throw new Error(`Another plugin that is on already has the id "${shape.id}"`)
+    const { ctx, dispose } = createPluginContext({ id: shape.id, host })
+    loaded.set(key, dispose)
+    try {
+      ;(shape.register as (ctx: unknown) => void)(ctx)
+    } catch (error) {
+      loaded.delete(key)
+      dispose()
+      throw error
+    }
+    const notShown = [...new Set($contributions.get().filter(each => each.pluginId === shape.id && !sdk.DRAWN_AREAS.has(each.area)).map(each => each.area))]
+    patch(host, folder, { state: 'on', id: shape.id, name: typeof shape.name === 'string' ? shape.name : shape.id, missing, notShown })
+    void import('./tailwind').then(styles => styles.startPluginStyles())
+  } catch (error) {
+    if (loadCount.get(key) !== mine) return
+    console.error(`[plugin ${folder}] failed to load`, error)
+    patch(host, folder, { state: 'failed', error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+interface Found {
+  folder: string
+  file: PluginRecord['file']
+  packageName?: string
+}
+
+/** A route this host doesn't have (an older plugin, a Hermes without the routes), as opposed to one that failed this once. */
+const notServed = (error: unknown) => error instanceof GatewayError && (error.code === 404 || error.code === 405 || error.code === 501)
+
+async function listThroughConduit(host: string): Promise<Found[]> {
+  const answer = await shownHostHttp(host)<{ plugins?: { name?: unknown; package?: unknown }[] }>('GET', CONDUIT_ROUTE)
+  return (answer.plugins ?? []).flatMap(each =>
+    typeof each.name === 'string' && each.name ? [{ folder: each.name, file: { via: 'conduit' as const }, packageName: typeof each.package === 'string' ? each.package : undefined }] : []
+  )
+}
+
+interface ListAnswer {
+  entries?: { name?: string; path?: string; isDirectory?: boolean }[]
+}
+
+async function listThroughHermes(host: string): Promise<Found[]> {
+  const http = shownHostHttp(host)
+  const { root } = await http<{ root: string }>('GET', `${HERMES_ROUTE}/root`)
+  const list = await http<ListAnswer>('GET', `${HERMES_ROUTE}/list?${new URLSearchParams({ path: root })}`)
+  const separator = root.includes('\\') && !root.includes('/') ? '\\' : '/'
+  const found: Found[] = []
+  for (const entry of list.entries ?? []) {
+    // The Conduit plugin's own half draws boards in Hermes Desktop; Conduit draws them itself.
+    if (!entry.isDirectory || !entry.name || !entry.path || entry.name.startsWith('.') || entry.name === 'conduit_push') continue
+    const inside = await http<ListAnswer>('GET', `${HERMES_ROUTE}/list?${new URLSearchParams({ path: entry.path })}`)
+    if (!inside.entries?.some(file => file.name === 'plugin.js' && !file.isDirectory)) continue
+    found.push({
+      folder: entry.name,
+      file: { via: 'hermes', path: `${entry.path}${separator}plugin.js` },
+      packageName: inside.entries.some(file => file.name === '.hermes-package.json') ? entry.name : undefined
+    })
+  }
+  return found
+}
+
+let refreshCount = 0
+
+/**
+ * Reads the dashboard's desktop plugins and loads the ones turned on.
+ * Everything from another dashboard is unloaded first. A read that fails
+ * (a timeout, a drop) leaves what is running as it is: only a host that
+ * has neither route counts as serving none.
+ */
+export async function refreshPlugins(host: string): Promise<void> {
+  const mine = ++refreshCount
+  for (const each of $plugins.get()) if (each.host !== host) unload(each.host, each.folder)
+  if ($plugins.get().some(each => each.host !== host)) {
+    $plugins.set($plugins.get().filter(each => each.host === host))
+    $pluginsServed.set(null)
+  }
+  if (!host) return
+  let listed: Found[]
+  try {
+    listed = await listThroughConduit(host).catch(error => {
+      if (!notServed(error)) throw error
+      return listThroughHermes(host)
+    })
+  } catch (error) {
+    if (mine !== refreshCount) return
+    if (notServed(error)) {
+      for (const each of $plugins.get()) unload(each.host, each.folder)
+      $plugins.set([])
+      $pluginsServed.set(false)
+    }
+    return
+  }
+  if (mine !== refreshCount) return
+  const enabled = readEnabled()
+  const before = $plugins.get()
+  const found: PluginRecord[] = listed.map(each => {
+    const kept = before.find(old => old.host === host && old.folder === each.folder)
+    return { ...(kept ?? { missing: [], notShown: [], state: 'off' as const }), host, ...each, enabled: enabled[keyOf(host, each.folder)] === true }
+  })
+  for (const each of before) if (!found.some(now => now.folder === each.folder)) unload(each.host, each.folder)
+  $plugins.set(found)
+  $pluginsServed.set(true)
+  // One already on, or on its way, is left alone: a second refresh never loads it twice.
+  await Promise.all(found.filter(each => each.enabled && (each.state === 'off' || each.state === 'failed')).map(load))
+}
+
+export async function setPluginEnabled(host: string, folder: string, on: boolean): Promise<void> {
+  writeEnabled(host, folder, on)
+  const record = $plugins.get().find(each => each.host === host && each.folder === folder)
+  if (!record) return
+  if (!on) {
+    unload(host, folder)
+    patch(host, folder, { enabled: false, state: 'off', error: undefined, missing: [], notShown: [] })
+    return
+  }
+  patch(host, folder, { enabled: true })
+  await load({ ...record, enabled: true })
+}
+
+/** Unloads everything: the window signed out or its dashboard changed. */
+export function unloadAllPlugins(): void {
+  for (const each of $plugins.get()) unload(each.host, each.folder)
+  $plugins.set([])
+  $pluginsServed.set(null)
+}

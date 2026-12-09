@@ -27,6 +27,7 @@ import { settingsRow } from '../state/pluginSettings'
 import { PluginSettingsForm } from './PluginSettingsForm'
 import { ask, tell } from '../state/dialogs'
 import { PageLoading } from './PageLoading'
+import { DesktopPluginsSection } from './DesktopPluginsSection'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -368,6 +369,7 @@ export function PluginsTab({ profile, query, host }: { profile: string; query: s
           )
         })}
       </section>
+      <DesktopPluginsSection host={host} />
     </>
   )
 }

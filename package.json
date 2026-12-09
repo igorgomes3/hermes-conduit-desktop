@@ -28,9 +28,13 @@
     "package:linux": "npm run build && electron-builder --linux --publish never"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.108.7",
+    "@vscode/codicons": "0.0.46-24",
     "electron-updater": "6.8.11",
     "mermaid": "12.3.0",
+    "nanostores": "1.5.5",
     "qrcode": "1.5.4",
+    "tailwindcss": "4.3.3",
     "ws": "8.22.1"
   },
   "devDependencies": {

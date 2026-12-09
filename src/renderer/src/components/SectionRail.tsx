@@ -13,6 +13,7 @@ import {
   type RailLayout
 } from '../state/railSections'
 import { glyphs, sectionTitle, shortcutForSection } from '../state/shortcuts'
+import type { PluginNavItem } from '../plugins/contributions'
 import { Icon } from './icons'
 import { NavGlyph } from './navGlyphs'
 import { SortableList, droppedBeside, onlyVertical, useSortableItem } from './Sortable'
@@ -36,6 +37,10 @@ export interface SectionRailProps {
   /** A Conduit update is downloaded and waits for Restart to Update. */
   settingsDot?: boolean
   onChangeLayout: (next: RailLayout) => void
+  /** Pages Hermes Desktop plugins put in the sidebar, shown under the sections. */
+  pluginPages?: readonly PluginNavItem[]
+  activePluginPath?: string | null
+  onPluginPage?: (path: string) => void
   /** The app's mark and Hermes switcher, at the top of the island (Brand with `inRail`). */
   brand?: ReactNode
   /** The bots' faces under the sections while the list is hidden (RailFaces). */
@@ -69,6 +74,9 @@ export function SectionRail({
   onSettings,
   settingsDot,
   onChangeLayout,
+  pluginPages = [],
+  activePluginPath = null,
+  onPluginPage,
   brand,
   faces
 }: SectionRailProps) {
@@ -206,6 +214,32 @@ export function SectionRail({
             ))}
           </div>
         </SortableList>
+        {pluginPages.length ? (
+          <div className="rail-sections rail-plugins" role="group" aria-label={t('Plugin pages')}>
+            {pluginPages.map(page => {
+              const current = activePluginPath === page.path || !!activePluginPath?.startsWith(`${page.path}/`)
+              return (
+                <button
+                  key={page.id}
+                  className="railbtn rail-plugin"
+                  data-plugin-nav={page.path}
+                  aria-label={page.label}
+                  title={page.label}
+                  aria-current={current ? 'page' : undefined}
+                  onClick={() => onPluginPage?.(page.path)}
+                >
+                  {/^[a-z0-9-]+$/.test(page.codicon) ? (
+                    <span className={`codicon codicon-${page.codicon} rail-plugin-icon`} aria-hidden="true" />
+                  ) : (
+                    <span className="rail-plugin-glyph" aria-hidden="true">
+                      {page.label.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
         {faces}
         <span className="spacer" />
         <button

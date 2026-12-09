@@ -196,6 +196,34 @@ describe('a live call in a dev build (desktop#669)', () => {
     }
   })
 
+  it('sends a queued GPT Live request after a short wait when the finished turn is never counted', async () => {
+    const path = '../src/renderer/src/components/GptLiveCall.tsx'
+    const { GptLiveCall } = (await import(/* @vite-ignore */ path)) as Record<string, (props: unknown) => null>
+    const root = createRoot(document.createElement('div'))
+    const onSay = vi.fn(async () => true)
+    const draw = (running: boolean) => createElement(GptLiveCall as never, {
+      profile: 'default', chatId: 'c1', items: [], onSay, running, turnsDone: 0, lastReply: '', onEnd: () => {}
+    })
+    try {
+      act(() => root.render(draw(true)))
+      for (let i = 0; i < 6; i++) await settle()
+      act(() => gptChannel.onmessage!({ data: JSON.stringify({ type: 'delegation.created', item: {
+        id: 'd2', type: 'delegation', target: 'client', content: [{ type: 'input_text', text: 'Check the weather' }]
+      } }) }))
+      vi.useFakeTimers()
+      act(() => root.render(draw(false)))
+      act(() => root.render(draw(false)))
+      expect(onSay).not.toHaveBeenCalled()
+      act(() => { vi.advanceTimersByTime(1_499) })
+      expect(onSay).not.toHaveBeenCalled()
+      act(() => { vi.advanceTimersByTime(1) })
+      expect(onSay).toHaveBeenCalledExactlyOnceWith('Check the weather')
+    } finally {
+      vi.useRealTimers()
+      act(() => root.unmount())
+    }
+  })
+
   // Desktop issue 736: GPT-Live starts through WebRTC and a host session, not the relay socket.
   it('opens GPT-Live once under StrictMode’s double mount', async () => {
     const path = '../src/renderer/src/components/GptLiveCall.tsx'

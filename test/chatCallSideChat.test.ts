@@ -28,7 +28,7 @@ type Drawn = {
   requestChatId?: string | null
   sideChatId?: string | null
   resume?: { callId: string; from: number }
-  onSay: (words: string) => void
+  onSay: (words: string) => Promise<boolean>
   onLeft?: (requests: string[]) => void
 }
 let drawn: Drawn | null = null

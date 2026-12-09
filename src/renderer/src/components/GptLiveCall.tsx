@@ -125,7 +125,8 @@ const END_TIMEOUT_MS = 8000
 const OPENING_FALLBACK_MS = 4000
 /** A request Hermes never started on (the chat refused it) is let go after this. */
 const SEND_STALL_MS = 20_000
-/** How long a queued request waits for the chat to count a finished turn the call didn't start. */
+/** How long a queued request waits for the chat to count a finished turn the call didn't start. The chats count
+ * every turn that ends, a stopped one too, a render later; this is the backstop for one that never does. */
 const UNCOUNTED_TURN_MS = 1_500
 /** Words that end a GA call, whose delegations carry no "End call:" marker. */
 const GOODBYE =

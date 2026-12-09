@@ -534,6 +534,38 @@ describe('the connection', () => {
     expect(h.connection.current().phase).toBe('open')
   })
 
+  it('brings waiting cards back from a client.hello answer, with no second socket and no legacy probe (issue 1495)', async () => {
+    const h = harness({ ready: { resumed_handshake: true } })
+    expect(await h.connection.signIn({ url: 'https://hermes.example.com', method: 'password', username: 'eric', password: 'pw' })).toEqual({ ok: true })
+    const socket = h.sockets[0]!
+    const frames = () => socket.sent.map(f => JSON.parse(f) as { id: string; method: string; params?: object })
+    await until(() => frames().some(f => f.method === 'client.hello'))
+    expect(h.connection.requests()).toEqual([])
+    // Hermes 1.0 answers with what the legacy probe and the replay used to bring, in one result.
+    socket.serverSends({
+      jsonrpc: '2.0',
+      id: frames()[0]!.id,
+      result: {
+        capabilities_result: { server_requests: ['approval', 'clarify'] },
+        skin_etag: 'e1',
+        per_session_replay: true,
+        open_requests: [
+          { id: 'srq-21', method: 'approval', params: { session_id: 'live-1', command: 'ls' } },
+          { id: 'srq-22', method: 'clarify', params: { session_id: 'live-2', questions: [{ qid: 'q1', question: 'Which?', choices: ['A'] }] } }
+        ]
+      }
+    })
+    await until(() => h.connection.requests().length === 2)
+    expect(h.connection.requests()).toEqual([
+      expect.objectContaining({ id: 'srq-21', method: 'approval', sessionId: 'live-1' }),
+      expect.objectContaining({ id: 'srq-22', method: 'clarify', sessionId: 'live-2' })
+    ])
+    expect(h.requests.at(-1)!.map(r => r.id)).toEqual(['srq-21', 'srq-22'])
+    expect(frames().some(f => f.method === 'client.capabilities' && 'server_requests' in (f.params ?? {}))).toBe(false)
+    expect(h.sockets).toHaveLength(1)
+    expect(h.connection.current().phase).toBe('open')
+  })
+
   it('sends a proxy’s headers on every request and the socket, over HTTPS only', async () => {
     const h = harness()
     const headers = { 'CF-Access-Client-Id': 'id.access', 'CF-Access-Client-Secret': 'shh', 'X-Pangolin': 'p' }

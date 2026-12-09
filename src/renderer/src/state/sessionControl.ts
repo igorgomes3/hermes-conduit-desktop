@@ -2,8 +2,10 @@
  * A chat's standing goal, loop and heartbeat, as Hermes keeps them
  * (`session.control.read`, the `session.control.update` event), and the
  * actions that change them (`session.control`), after the phone's dock.
- * Setting one stays a slash command (`/goal`, `/loop`, `/heartbeat`,
- * `/subgoal`), which Hermes runs as before.
+ * Setting one stays a slash command, which Hermes runs as before: `/goal`
+ * and `/loop`, with `/goal add` and `/loop … --later --forever` since Hermes
+ * 0.23.6, which retired `/subgoal` and `/heartbeat` into them (the dock's
+ * words name neither, phone issue 4237).
  */
 import { t } from '../../../shared/i18n'
 

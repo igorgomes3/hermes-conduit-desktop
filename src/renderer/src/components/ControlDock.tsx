@@ -239,7 +239,7 @@ export function ControlDock({ liveId, profile, connected, pulse }: Props) {
                 onClick={() =>
                   void act('heartbeat.clear', undefined, {
                     title: t('Clear this heartbeat?'),
-                    body: t("Hermes stops coming back to this chat when it's idle. Set another with /heartbeat.")
+                    body: t("Hermes stops coming back to this chat when it's idle.")
                   })
                 }
               >

@@ -66,6 +66,17 @@ describe('the line for something added to Pulse (phone issue 4193)', () => {
     expect(previewText('On it. ::conduit-pulse{id="12" at="1796720400"}')).toBe('On it. Added to Pulse.')
     expect(previewText('On it.\n\n::conduit-pulse{error="past"}')).toBe('On it. Not added to Pulse.')
     expect(previewText('On it. ::conduit-pulse{id="12" at="17967')).toBe('On it. Added to Pulse.')
+    // One the chat draws as a card (no id with a time) or as code stays as written; only a cut-off tail is read loosely (issue 1485).
+    expect(previewText('See ::conduit-pulse{id="x" at="1"}')).toBe('See ::conduit-pulse{id="x" at="1"}')
+    expect(previewText('Write `::conduit-pulse{error="past"}` to say so')).toBe('Write `::conduit-pulse{error="past"}` to say so')
+    expect(previewText('On it. ::conduit-pulse{error="pa')).toBe('On it. Not added to Pulse.')
+    // Cut inside the line's name, before its brace: nothing of it stays.
+    expect(previewText('On it. ::conduit-pulse')).toBe('On it.')
+    expect(previewText('On it. ::conduit-pu…')).toBe('On it.')
+    // Among a line's words the chat draws it as the line, so Copy leaves it out too.
+    expect(withoutBoardLines('On it. ::conduit-pulse{id="12" at="1796720400"} More soon.')).toBe('On it. More soon.')
+    expect(withoutBoardLines('Write `::conduit-pulse{error="past"}` to say so')).toBe('Write `::conduit-pulse{error="past"}` to say so')
+    expect(withoutBoardLines('See ::conduit-pulse{id="x" at="1"} here')).toBe('See ::conduit-pulse{id="x" at="1"} here')
     // A copied attribute name in capitals is drawn as a card, so it stays in what's copied.
     expect(isPulseAddedLine('::conduit-pulse{ID="12" AT="1796720400"}')).toBe(false)
     expect(withSpokenCards('On it. ::conduit-pulse{id="12" at="1796720400"}')).toBe('On it. ')

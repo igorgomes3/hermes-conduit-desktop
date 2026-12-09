@@ -37,7 +37,7 @@ export const PRESENT_FEATURES = [
   'diff-cards',
   'composed-cards',
   'placed-boards',
-  // The plugin's `::conduit-pulse{…}` line is drawn as "Added to Pulse" (pulseAdded.ts, plugin 0.244.0).
+  // The plugin's `::conduit-pulse{…}` line is drawn as "Added to Pulse" (pulseAdded.ts, plugin 0.245.0).
   'pulse-added'
 ]
 /** The longest Say instead the host keeps. */

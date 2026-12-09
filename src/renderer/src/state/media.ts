@@ -9,7 +9,7 @@
 import { pageAt, startsPageAt } from './htmlInReplies'
 import { pageDirectives } from './livePages'
 import { baseName } from './text'
-import { isPulseAddedLine } from './pulseAdded'
+import { isPulseAddedLine, withoutPulseAddedAmongWords } from './pulseAdded'
 
 export type ReplyBlock =
   | { kind: 'markdown'; text: string }
@@ -348,15 +348,17 @@ export function withoutBoardLines(text: string): string {
     // The plugin's Pulse line (pulseAdded.ts) is this app's to draw, like a board's.
     else if (isPulseAddedLine(line)) continue
     // A `|` in prose is not a table: only a real table's lines keep their directive, as the phone reads them.
-    else if (line.includes('::conduit-board{') && !line.trim().startsWith('>') && !table.has(index)) {
-      let words = line
-      const found = [...line.matchAll(BOARD_LINE)].filter(match => {
+    else if ((line.includes('::conduit-board{') || line.includes('::conduit-pulse{')) && !line.trim().startsWith('>') && !table.has(index)) {
+      // A Pulse line among the words is drawn as the line too, so it leaves with it (issue 1485).
+      let words = withoutPulseAddedAmongWords(line)
+      const among = words
+      const found = [...among.matchAll(BOARD_LINE)].filter(match => {
         const index = match.index ?? 0
-        const ticks = (line.slice(0, index).match(/`/g) ?? []).length
-        return !(ticks % 2 === 1 && line.indexOf('`', index) >= 0)
+        const ticks = (among.slice(0, index).match(/`/g) ?? []).length
+        return !(ticks % 2 === 1 && among.indexOf('`', index) >= 0)
       })
       for (const match of found.reverse()) words = words.slice(0, match.index ?? 0) + words.slice((match.index ?? 0) + match[0].length)
-      if (found.length) {
+      if (words !== line) {
         if (words.trim()) kept.push(words.replace(/[^\S\n]{2,}/g, ' ').trimEnd())
         continue
       }

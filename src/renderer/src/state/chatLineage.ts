@@ -1,7 +1,8 @@
 /**
  * A chat's lineage root where a window of its own needs it: the id its category is filed under,
  * which a compacted chat keeps (issue 3658). The chat list has it on its row; Quick Ask keeps no
- * list of its own, so its pop-out reads the list's first page (issue 1099).
+ * list of its own, so its pop-out reads the list's first page (issue 1099), as a docked chat's
+ * does when it was opened without one (issue 1483).
  */
 import { chatListPath, rowsFromResponse, type ChatRow } from './chats'
 import type { ChatWindowRequest } from '../../../shared/ipc'
@@ -33,10 +34,14 @@ export async function readLineageRoot(http: Http, id: string, profile?: string):
 }
 
 /**
- * The request Quick Ask's pop-out opens its window with: the chat, and its lineage root where it
- * has one, so a delete from the window unfiles the category the chat is filed under (issue 3658).
+ * The request a pop-out opens its window with: the chat, and its lineage root where it has one, so
+ * a delete from the window unfiles the category the chat is filed under (issue 3658). Quick Ask
+ * never has it, and a docked chat opened from Artifacts, a Tasks run or a waiting row off the
+ * list's page came without it (issue 1483): those read the list. A request that brings its root
+ * goes as it is.
  */
-export async function popOutRequest(http: Http, chat: Omit<ChatWindowRequest, 'lineageRoot'>): Promise<ChatWindowRequest> {
+export async function popOutRequest(http: Http, chat: ChatWindowRequest): Promise<ChatWindowRequest> {
+  if (chat.lineageRoot) return chat
   const lineageRoot = await readLineageRoot(http, chat.id, chat.profile)
   return { ...chat, ...(lineageRoot ? { lineageRoot } : {}) }
 }

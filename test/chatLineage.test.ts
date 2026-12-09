@@ -41,4 +41,14 @@ describe("a chat's lineage root, for the window its pop-out opens", () => {
     })
     expect(await popOutRequest(failed, chat)).toEqual(chat)
   })
+
+  it('is not read again for a request that brings it, as a docked chat opened from a list row does (issue 1483)', async () => {
+    const http = vi.fn(async () => ({ sessions: [{ id: 'new', title: 'Chat', pinned: false, _lineage_root_id: 'other', message_count: 4 }] }))
+    const chat = { id: 'new', profile: 'default', title: 'Chat', host: 'https://far.example', lineageRoot: 'old' }
+    expect(await popOutRequest(http, chat)).toEqual(chat)
+    expect(http).not.toHaveBeenCalled()
+    // One opened from Artifacts or a Tasks run came without it: its host's list says.
+    const { lineageRoot: _root, ...bare } = chat
+    expect(await popOutRequest(http, bare)).toEqual({ ...bare, lineageRoot: 'other' })
+  })
 })

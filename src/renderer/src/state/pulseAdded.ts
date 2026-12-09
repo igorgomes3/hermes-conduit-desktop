@@ -1,7 +1,7 @@
 /**
  * The line that ends a reply whose turn added something to Pulse, after the
  * phone's PulseAddedLine (phone issue 4193). "@pulse" in a chat used to land
- * or vanish with nothing said either way; the plugin (0.244.0) ends the reply
+ * or vanish with nothing said either way; the plugin (0.245.0) ends the reply
  * with `::conduit-pulse{id="…" at="…"}`, or `{error="…"}` when Pulse couldn't
  * take it, for a Conduit that reports `pulse-added`, and the chat draws that
  * as one quiet line: what happened, and when it comes up.
@@ -71,9 +71,7 @@ export function isPulseAddedLine(line: string): boolean {
   if (!line.includes('::conduit-pulse{')) return false
   const body = PULSE_LINE.exec(line)?.[1]
   if (!body) return false
-  const attributes: Record<string, string> = {}
-  for (const [, key, value] of body.matchAll(PULSE_ATTRIBUTE)) attributes[key!] = value!
-  return pulseAdded(attributes) !== null
+  return pulseAdded(attributesIn(body)) !== null
 }
 
 /** `text` without the plugin's Pulse line, for a line of plain words (a notification, a chat list's preview). */
@@ -85,14 +83,51 @@ export const withoutPulseAddedLines = (text: string) =>
         .join('\n')
     : text
 
+/** The plugin's line among a line's words, as the reply's renderer reads a directive (desktopCards.ts DIRECTIVE). */
+const PULSE_AMONG_WORDS = /(^|\s)::conduit-pulse\{((?:\s*[A-Za-z_][\w-]*="[^"\n]*")+\s*)\}/g
+
+const attributesIn = (body: string) => {
+  const attributes: Record<string, string> = {}
+  for (const [, key, value] of body.matchAll(PULSE_ATTRIBUTE)) attributes[key!] = value!
+  return attributes
+}
+
+/**
+ * `line` without a Pulse line written among its words, which the reply draws as the line too (issue 1485): one
+ * in a code span, or one this app wouldn't draw as the line, stays.
+ */
+export function withoutPulseAddedAmongWords(line: string): string {
+  if (!line.includes('::conduit-pulse{')) return line
+  return line.replace(PULSE_AMONG_WORDS, (whole: string, before: string, body: string, index: number) => {
+    const ticks = (line.slice(0, index).match(/`/g) ?? []).length
+    if (ticks % 2 === 1 && line.indexOf('`', index) >= 0) return whole
+    return pulseAdded(attributesIn(body)) ? before : whole
+  })
+}
+
 /** The plugin's line wherever a folded preview has it: after the reply's words on one line, or cut off before its end. */
-const PULSE_SAID = /(^|\s)::conduit-pulse\{([^{}\n]*)(?:\}|$)/g
+const PULSE_SAID = /(^|\s)::conduit-pulse\{([^{}\n]*)(\}|$)/g
+/** A preview cut inside the line's name, before its brace. */
+const PULSE_NAME_CUT = /(^|\s)::conduit-(?:p(?:u(?:l(?:s(?:e)?)?)?)?)?…?\s*$/
 
 /**
  * A chat list's preview with the plugin's line as the phone's preview reads it: "Added to Pulse.", or "Not added
  * to Pulse." for a refusal. The dashboard folds a reply onto one line and may cut it, so the line isn't alone here.
+ * A whole one the chat wouldn't draw as the line (no code, and no id with a time) and one in a code span stay as
+ * written (issue 1485); only a cut-off tail is read loosely.
  */
 export const withPulseAddedSaid = (text: string) =>
-  text.includes('::conduit-pulse{')
-    ? text.replace(PULSE_SAID, (_, before: string, body: string) => `${before}${/\berror=/.test(body) ? t('Not added to Pulse.') : t('Added to Pulse.')}`)
+  text.includes('::conduit-')
+    ? text
+        .split(/(`[^`\n]*`)/)
+        .map((part, i, parts) => {
+          if (i % 2) return part
+          const said = part.replace(PULSE_SAID, (whole: string, before: string, body: string, end: string) => {
+            if (!end) return `${before}${/\berror=/.test(body) ? t('Not added to Pulse.') : t('Added to Pulse.')}`
+            const added = pulseAdded(attributesIn(body))
+            return added ? `${before}${added.error ? t('Not added to Pulse.') : t('Added to Pulse.')}` : whole
+          })
+          return i === parts.length - 1 ? said.replace(PULSE_NAME_CUT, '$1') : said
+        })
+        .join('')
     : text

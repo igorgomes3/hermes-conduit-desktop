@@ -188,6 +188,9 @@ describe('a Live Page’s storage', () => {
     expect(await old.answer({ op: 'set', key: 'count', value: '2' })).toEqual({ ok: false, error: 'read_only' })
     expect(await old.answer({ op: 'remove', key: 'count' })).toEqual({ ok: false, error: 'read_only' })
     expect(await old.answer({ op: 'get', key: 'a/b' })).toEqual({ ok: false, error: 'bad_key' })
+    // `data/..` would be the page's own route: nothing is sent for it.
+    expect(await old.answer({ op: 'get', key: '..' })).toEqual({ ok: false, error: 'bad_key' })
+    expect(await old.answer({ op: 'remove', key: '..' })).toEqual({ ok: false, error: 'bad_key' })
     expect(await old.answer({ op: 'drop' })).toEqual({ ok: false, error: 'bad_request' })
     expect(await old.answer(null)).toEqual({ ok: false, error: 'bad_request' })
     const live = new PageStorage('habits', undefined, http)

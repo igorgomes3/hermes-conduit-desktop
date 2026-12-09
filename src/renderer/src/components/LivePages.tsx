@@ -315,6 +315,13 @@ export function LivePageCard({ page }: { page: PageDirective }) {
   const [reads, setReads] = useState(0)
   const loaded = usePageAddress(store, page.id, page.version, reads)
   const lastUrl = useRef<string | undefined>(undefined)
+  // Another profile's page, or another page: the frame kept for the last one isn't this one's.
+  useEffect(() => {
+    lastUrl.current = undefined
+  }, [store, page.id])
+  useEffect(() => {
+    if (loaded && 'url' in loaded) lastUrl.current = loaded.url
+  }, [loaded])
   // Its full screen view shares the data: back from there, the card's frame loads again and shows what was saved.
   const data = usePageData(store, page.id)
   const storage = usePageStorage(data, page.version !== null)
@@ -332,8 +339,21 @@ export function LivePageCard({ page }: { page: PageDirective }) {
   if (loaded && 'gone' in loaded) return <LivePageUnavailable reason="gone" />
   const name = title ?? t('Live Page')
   // A read again that failed (the host didn't answer for a moment) keeps the frame the card had.
-  if (loaded && 'url' in loaded) lastUrl.current = loaded.url
   const url = loaded && 'url' in loaded ? loaded.url : loaded && 'failed' in loaded ? lastUrl.current : undefined
+  // A first read that failed has no frame to keep: the card says why and reads again on Try Again.
+  if (loaded && 'failed' in loaded && !url) {
+    return (
+      <div className="page-preview live-page-unavailable">
+        <div className="page-preview-head">
+          <span className="page-preview-name">{name}</span>
+        </div>
+        <div className="meta">{loaded.failed}</div>
+        <button className="btn" onClick={() => setReads(count => count + 1)}>
+          {t('Try Again')}
+        </button>
+      </div>
+    )
+  }
   return (
     <PageCard
       url={url}

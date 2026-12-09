@@ -16,7 +16,8 @@ const PAGE_ID = /^[a-z0-9-]{3,64}$/
 const DATA_KEY = /^[A-Za-z0-9._-]{1,128}$/
 
 export const isPageId = (id: unknown): id is string => typeof id === 'string' && PAGE_ID.test(id)
-export const isDataKey = (key: unknown): key is string => typeof key === 'string' && DATA_KEY.test(key)
+// Not '.' or '..': the URL reads those as path steps, so `data/..` would be the page's own route (a remove would delete the page).
+export const isDataKey = (key: unknown): key is string => typeof key === 'string' && key !== '.' && key !== '..' && DATA_KEY.test(key)
 
 export interface PageSummary {
   id: string

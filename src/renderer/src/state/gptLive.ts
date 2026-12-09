@@ -483,6 +483,21 @@ const fenced = (reply: string) => {
 /** Sent on a delegation once Hermes takes it. */
 export const SENT_TO_CHAT =
   "[Sent to Hermes as the chat's next message: tell the user in a few words that it's on its way. Hermes' reply follows on this delegation; don't guess it.]"
+export const GPT_LIVE_UNCONFIRMED =
+  '[Conduit could not confirm that Hermes started this request. Tell the user that clearly; do not claim completion or resend it.]'
+
+export async function reportGptLiveAdmission(
+  send: () => Promise<boolean>, current: () => boolean, accepted: () => void, refused: () => void
+): Promise<void> {
+  let sent = false
+  try {
+    sent = await send()
+  } catch {
+    // No receipt: do not claim success or replay an ambiguous send.
+  }
+  if (current()) (sent ? accepted : refused)()
+}
+
 /** Sent on a delegation that waits for Hermes' current reply. */
 export const WAITING_FOR_CHAT =
   "The chat's last message is still being answered; this request goes once that's done. Its reply will follow on this delegation; don't guess it."
@@ -496,7 +511,7 @@ export function replyPrompt(reply: string): string {
 
 /** A reply that came without words (a stopped turn, or one with only files). */
 export const NO_REPLY =
-  "[Hermes finished without a written reply in the chat. Tell the user in one short sentence that it's done and the chat shows what happened.]"
+  "[Hermes gave no written reply in the chat. Tell the user that clearly in one short sentence. Do not claim the task succeeded.]"
 
 /** A read-back: the reply, quietly, then one cue to read it. */
 export function readBack(reply: string | null): { quiet: string; cue: string } | null {

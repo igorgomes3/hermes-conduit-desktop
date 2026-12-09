@@ -548,7 +548,7 @@ export function useChatCall(options: ChatCallOptions): ChatCallState {
     const screen = asksConsent && isLive(callMode) ? (
       <ProviderConsentSheet mode={callMode} onAllow={() => setConsentGiven(n => n + 1)} onCancel={end} />
     ) : calling && callMode === 'gpt' ? (
-      <GptLiveCall key={callMode} {...live} />
+      <GptLiveCall key={callMode} {...live} onSay={words => sayToChat(words, callSent.current)} />
     ) : calling && (callMode === 'gemini' || callMode === 'qwen') ? (
       <GeminiLiveCall key={callMode} {...live} provider={callMode} />
     ) : calling && callMode === 'grok' ? (

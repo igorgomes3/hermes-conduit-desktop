@@ -27,6 +27,9 @@ vi.mock('../src/renderer/src/state/voiceSave', async original => ({
 }))
 
 const saves: string[] = []
+let gptChannel: { onmessage?: (event: { data: string }) => void }
+/** What the GPT-Live call sent over its data channel. */
+const gptSent: string[] = []
 let sessions = 0
 let peers = 0
 let closedPeers = 0
@@ -42,6 +45,21 @@ beforeEach(() => {
   opens = 0
   liveIds = []
   closed = []
+  // Vitest 4 + Node can leave localStorage undefined even under happy-dom.
+  if (typeof localStorage === 'undefined' || !localStorage) {
+    const store = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        clear: () => store.clear(),
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, String(value)) },
+        removeItem: (key: string) => { store.delete(key) },
+        get length() { return store.size },
+        key: (index: number) => [...store.keys()][index] ?? null
+      }
+    })
+  }
   localStorage.clear()
   const track = { stop() {}, getSettings: () => ({}), label: 'mic' }
   ;(navigator as unknown as { mediaDevices: unknown }).mediaDevices = {
@@ -75,7 +93,9 @@ beforeEach(() => {
     }
     addTrack() {}
     createDataChannel() {
-      return { addEventListener() {}, close() {}, send() {}, readyState: 'connecting' }
+      const channel = { addEventListener() {}, close() {}, send(text: string) { gptSent.push(text) }, readyState: 'open' }
+      gptChannel = channel as typeof channel & typeof gptChannel
+      return channel
     }
     async createOffer() {
       return { type: 'offer', sdp: 'v=0' }
@@ -136,6 +156,44 @@ describe('a live call in a dev build (desktop#669)', () => {
     // Teardown closes the surviving socket, too.
     expect(closed).toEqual(liveIds)
     expect(saves.length).toBe(before + 1)
+  })
+
+  it('delivers a GPT Live request queued behind a turn that the call did not start', async () => {
+    const path = '../src/renderer/src/components/GptLiveCall.tsx'
+    const { GptLiveCall } = (await import(/* @vite-ignore */ path)) as Record<string, (props: unknown) => null>
+    const root = createRoot(document.createElement('div'))
+    const onSay = vi.fn(async () => true)
+    const draw = (running: boolean, turnsDone: number, lastReply = '') => createElement(GptLiveCall as never, {
+      profile: 'default', chatId: 'c1', items: [], onSay, running, turnsDone, lastReply, onEnd: () => {}
+    })
+    try {
+      gptSent.length = 0
+      act(() => root.render(draw(true, 0)))
+      for (let i = 0; i < 6; i++) await settle()
+      act(() => gptChannel.onmessage!({ data: JSON.stringify({ type: 'delegation.created', item: {
+        id: 'd1', type: 'delegation', target: 'client', content: [{ type: 'input_text', text: 'Check the calendar' }]
+      } }) }))
+      expect(onSay).not.toHaveBeenCalled()
+      // The chat draws `running` false first and counts the finished turn a render later: the request waits for
+      // the count, so that turn's reply isn't taken for the request's own.
+      act(() => root.render(draw(false, 0, 'The earlier answer')))
+      expect(onSay).not.toHaveBeenCalled()
+      act(() => root.render(draw(false, 1, 'The earlier answer')))
+      expect(onSay).toHaveBeenCalledExactlyOnceWith('Check the calendar')
+      await settle()
+      const told = () => gptSent.filter(text => text.includes('The earlier answer'))
+      expect(told()).toEqual([])
+      // Its own turn runs and ends: only now is a reply told on the delegation.
+      act(() => root.render(draw(true, 1, 'The earlier answer')))
+      act(() => root.render(draw(false, 1, 'The calendar is clear')))
+      act(() => root.render(draw(false, 2, 'The calendar is clear')))
+      await settle()
+      expect(gptSent.some(text => text.includes('The calendar is clear'))).toBe(true)
+      expect(told()).toEqual([])
+      expect(onSay).toHaveBeenCalledOnce()
+    } finally {
+      act(() => root.unmount())
+    }
   })
 
   // Desktop issue 736: GPT-Live starts through WebRTC and a host session, not the relay socket.

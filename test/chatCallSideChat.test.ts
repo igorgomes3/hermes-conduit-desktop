@@ -181,7 +181,7 @@ describe("a long chat's call runs its requests in a side chat (notifier issue 12
     expect(drawn?.requestChatId).toBeNull()
     await settle()
     expect(drawn?.requestChatId).toBeNull()
-    act(() => drawn?.onSay('Check the build'))
+    act(() => void drawn?.onSay('Check the build'))
     await settle()
     expect(sideSends[0]).toContain('Check the build')
     expect(homeSends).toEqual([])
@@ -200,7 +200,7 @@ describe("a long chat's call runs its requests in a side chat (notifier issue 12
     const view = mount()
     act(() => view.call().start())
     await settle()
-    act(() => drawn?.onSay('First'))
+    act(() => void drawn?.onSay('First'))
     await settle()
     pending.push('Then this')
     act(() => view.call().end())
@@ -223,7 +223,7 @@ describe("a long chat's call runs its requests in a side chat (notifier issue 12
     // The side chat's first send is still on its way: its id, and so the chat's, is not known yet.
     let release: () => void = () => undefined
     holdSend = new Promise<void>(resolve => (release = resolve))
-    act(() => drawn?.onSay('First'))
+    act(() => void drawn?.onSay('First'))
     await settle()
     expect(drawn?.sideChatId).toBeNull()
     // A second request waits behind the first; the call ends before the id arrives.
@@ -247,7 +247,7 @@ describe("a long chat's call runs its requests in a side chat (notifier issue 12
     // The side chat's first send is still on its way: its id, and so the chat's, is not known yet.
     let release: () => void = () => undefined
     holdSend = new Promise<void>(resolve => (release = resolve))
-    act(() => drawn?.onSay('First'))
+    act(() => void drawn?.onSay('First'))
     await settle()
     expect(drawn?.sideChatId).toBeNull()
     // Two requests wait behind it; the call ends before the id arrives.
@@ -282,7 +282,7 @@ describe("a long chat's call runs its requests in a side chat (notifier issue 12
     // The side chat's first send is still on its way, and its turn starts behind it.
     let release: () => void = () => undefined
     holdSend = new Promise<void>(resolve => (release = resolve))
-    act(() => drawn?.onSay('First'))
+    act(() => void drawn?.onSay('First'))
     await settle()
     expect(drawn?.sideChatId).toBeNull()
     sideRuns = true
@@ -354,7 +354,7 @@ describe("a long chat's call runs its requests in a side chat (notifier issue 12
     const view = mount()
     act(() => view.call().start())
     await settle()
-    act(() => drawn?.onSay('First'))
+    act(() => void drawn?.onSay('First'))
     await settle()
     // The first goes at hang-up; the second waits on its reply, still its side chat's.
     pending.push('Then this', 'And that')
@@ -375,7 +375,7 @@ describe("a long chat's call runs its requests in a side chat (notifier issue 12
     const view = mount()
     act(() => view.call().start())
     await settle()
-    act(() => drawn?.onSay('First'))
+    act(() => void drawn?.onSay('First'))
     await settle()
     expect(sideSends).toHaveLength(1)
     act(() => {
@@ -421,7 +421,7 @@ describe("a resumed call from a long chat runs its requests in a side chat (issu
     }))
     await settle()
     expect(asked).toEqual(['chat-1'])
-    act(() => drawn?.onSay('After'))
+    act(() => void drawn?.onSay('After'))
     await settle()
     expect(sideSends[0]).toContain('After')
     expect(homeSends).toEqual([])

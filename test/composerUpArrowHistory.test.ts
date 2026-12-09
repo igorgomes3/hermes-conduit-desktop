@@ -22,8 +22,10 @@ vi.mock('../src/renderer/src/state/useRecorder', () => ({
 }))
 vi.mock('../src/renderer/src/state/voice', async importOriginal => ({
   ...(await importOriginal<typeof import('../src/renderer/src/state/voice')>()),
-  transcribe: async () => 'what I said aloud'
+  transcribe: async () => (heldTranscript ? heldTranscript : 'what I said aloud')
 }))
+// A transcription still out: a test holds it here, and lets it land when it likes.
+let heldTranscript: Promise<string> | null = null
 
 // Up in the message box (desktop issue 1403): it recalls what was sent while there is text in the box too, once the
 // caret is at the very start, so a multi-line draft still moves through its own lines first.
@@ -38,6 +40,7 @@ beforeEach(() => {
   ;(window as unknown as { conduit: unknown }).conduit = { platform: 'linux' }
   frames = []
   recordingNow = false
+  heldTranscript = null
   focusKey = `chat-${++tests}`
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run))
 })
@@ -206,6 +209,49 @@ describe('Up recalls the messages sent from the box', () => {
     await redraw({ canAttach: true, voice: {} })
     await press(area, 'ArrowUp')
     expect(area.value).toBe('what I said aloud')
+  })
+
+  it('notes a voice message into the chat it was sent from, when another chat opened while Hermes still listened (desktop issue 1523)', async () => {
+    let land: (words: string) => void = () => undefined
+    heldTranscript = new Promise(resolve => (land = resolve))
+    recordingNow = true
+    const here = focusKey
+    const area = await draw({ canAttach: true, voice: {} })
+    act(() => void area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })))
+    await settle()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    recordingNow = false
+    // Another chat opens in the same pane while the transcription is out.
+    await redraw({ canAttach: true, voice: {}, focusKey: `${here}-other` })
+    land('said in the first chat')
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await settle()
+    expect(onSend).toHaveBeenCalledTimes(1)
+    await press(area, 'ArrowUp')
+    expect(area.value).toBe('')
+    await redraw({ canAttach: true, voice: {}, focusKey: here })
+    await press(area, 'ArrowUp')
+    expect(area.value).toBe('said in the first chat')
+  })
+
+  it("a voice message's note follows a New Chat to the chat Hermes made for it, when the name landed first", async () => {
+    let land: (words: string) => void = () => undefined
+    heldTranscript = new Promise(resolve => (land = resolve))
+    recordingNow = true
+    // This test's own tab and chat: drafts are kept across the file's tests.
+    const tab = chatDraft('default', 'new\u0000tab-voice')
+    const made = chatDraft('default', 's-voice-made')
+    const area = await draw({ canAttach: true, voice: {}, draftKey: tab })
+    act(() => void area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })))
+    await settle()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    recordingNow = false
+    await redraw({ canAttach: true, voice: {}, draftKey: made, draftClaim: { key: made } })
+    land('said in the new chat')
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await settle()
+    await press(area, 'ArrowUp')
+    expect(area.value).toBe('said in the new chat')
   })
 
   it('Down right after an Up walks forward, whatever the caret did, and a draft with no walk keeps its own lines', async () => {

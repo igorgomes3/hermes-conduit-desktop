@@ -873,6 +873,10 @@ export function Composer({
     const recording = await recorder.stop()
     if (!recording) return
     setTranscribing(true)
+    // The note goes to the chat the message goes to, not to the one this composer shows once Hermes has heard it
+    // (desktop issue 1523), and to the chat's own key once Hermes named the chat a New Chat's send made.
+    const out = { key: storeKey }
+    outSends.current.add(out)
     try {
       const base64 = await blobToBase64(recording.blob)
       const extension = recording.mime.includes('ogg') ? 'ogg' : recording.mime.includes('mp4') ? 'm4a' : 'webm'
@@ -890,10 +894,11 @@ export function Composer({
       }
       // Words help every model; without them the file still goes, as the phone sends it.
       const words = await transcribe(base64, recording.mime, voice?.profile).catch(() => '')
-      noteSent(shownKey.current, words.trim())
+      noteSent(out.key, words.trim())
       onSend(voicePromptText(recording.duration, words), [file])
       setNotice(null)
     } finally {
+      outSends.current.delete(out)
       setTranscribing(false)
     }
   }

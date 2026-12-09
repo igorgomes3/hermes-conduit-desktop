@@ -103,10 +103,14 @@ describe("a call's system notification", () => {
     expect(second.mock.calls).toEqual([[{ id: 'ring-1', what: 'gone' }]])
     // The second window closing, or showing again for a late chat name, leaves the first's alone.
     notices.close('ring-1', 2)
+    notices.closeOwned(2)
+    expect(notices.show({ ...notice, chat: 'Late name' }, second, 2)).toBe(false)
+    expect(made).toHaveLength(1)
+    expect(second).toHaveBeenCalledTimes(2)
     expect(made[0]!.close).not.toHaveBeenCalled()
     made[0]!.listeners.action!({}, 0)
     expect(first.mock.calls).toEqual([[{ id: 'ring-1', what: 'answer' }]])
-    expect(second).toHaveBeenCalledOnce()
+    expect(second).toHaveBeenCalledTimes(2)
 
     // The owner's window closing takes it down, and then the other window's ask makes one of its own.
     expect(notices.show(notice, first, 1)).toBe(true)
@@ -114,6 +118,20 @@ describe("a call's system notification", () => {
     expect(made[1]!.close).toHaveBeenCalledOnce()
     expect(notices.show(notice, second, 2)).toBe(true)
     expect(made).toHaveLength(3)
+  })
+
+  it("takes down all of a page's notifications when the page reloads or goes, and no other page's", () => {
+    const { made, make } = fake()
+    const notices = new CallNotices(make, 'win32')
+    const tell = vi.fn()
+    notices.show(notice, tell, 1)
+    notices.show({ ...notice, id: 'ring-2' }, tell, 1)
+    notices.show({ ...notice, id: 'ring-3' }, tell, 2)
+    notices.closeOwned(1)
+    expect(made.map(m => m.close.mock.calls.length)).toEqual([1, 1, 0])
+    expect(tell).not.toHaveBeenCalled()
+    // The reloaded page, its call still ringing, gets a fresh one.
+    expect(notices.show(notice, tell, 1)).toBe(true)
   })
 
   it('shows nothing where the system has no notifications', () => {

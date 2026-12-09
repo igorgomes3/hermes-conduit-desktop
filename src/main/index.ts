@@ -279,6 +279,8 @@ let recordingIn: Electron.WebContents | null = null
 
 /** The Mac's Hide from the Dock (desktop#586): the Dock icon only while a window of Conduit's own is open. */
 const callNotices = new CallNotices(options => (Notification.isSupported() ? new Notification(options) : null))
+/** The pages already watched for their call notifications: one pair of listeners per page, however many calls ring. */
+const callNoticePages = new Set<number>()
 const dockPresence = isMac && app.dock
   ? new DockPresence(
       { hide: () => app.dock!.hide(), show: () => app.dock!.show(), isVisible: () => app.dock!.isVisible() },
@@ -1075,9 +1077,19 @@ function registerIpc(): void {
       },
       sender.id
     )
-    // A window closed while its call rings runs no cleanup: its notification goes with it, never left with dead
-    // buttons. Only the page whose ask made it: another window ringing the same call leaves it alone.
-    if (made) sender.once('destroyed', () => callNotices.close(notice.id, sender.id))
+    // A window closed or reloaded while its call rings runs no cleanup: its notifications go with the page, never
+    // left with dead buttons (a reloaded page whose call still rings asks again). Only the page whose ask made
+    // them: another window ringing the same call leaves them alone. Watched once per page, so listeners don't stack up.
+    if (!made || callNoticePages.has(sender.id)) return
+    const owner = sender.id
+    callNoticePages.add(owner)
+    sender.on('did-start-navigation', navigation => {
+      if (replacesPage(navigation)) callNotices.closeOwned(owner)
+    })
+    sender.once('destroyed', () => {
+      callNoticePages.delete(owner)
+      callNotices.closeOwned(owner)
+    })
   })
   ipcMain.on(IPC.callNoticeClose, (event, id: unknown) => {
     if (typeof id === 'string') callNotices.close(id, event.sender.id)

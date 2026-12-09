@@ -111,6 +111,11 @@ export class CallNotices {
     up.made.close()
   }
 
+  /** Takes down every notification a page made: the page reloaded or its window went away, so nothing is left to answer them. */
+  closeOwned(owner: number): void {
+    for (const [id, up] of [...this.shown]) if (up.owner === owner) this.close(id, owner)
+  }
+
   closeAll(): void {
     for (const id of [...this.shown.keys()]) this.close(id)
   }

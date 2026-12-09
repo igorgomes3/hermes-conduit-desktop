@@ -114,9 +114,26 @@ describe('A host that changed scheme', () => {
     expect(differsOnlyByScheme('https://foo.lan', 'http://foo.lan:9119')).toBe(false)
     expect(differsOnlyByScheme('https://foo.lan/a', 'http://foo.lan/b')).toBe(false)
     expect(differsOnlyByScheme('https://foo.lan', 'https://foo.lan')).toBe(false)
+    // An explicit port that names the other scheme's own is that listener, though `URL` drops the port from one side.
+    expect(differsOnlyByScheme('http://foo.lan:443', 'https://foo.lan')).toBe(true)
+    expect(differsOnlyByScheme('https://foo.lan:80', 'http://foo.lan')).toBe(true)
+    expect(differsOnlyByScheme('http://foo.lan:8443', 'https://foo.lan')).toBe(false)
     // Both already saved (a build before this): neither is the other's.
     expect(hostOnOtherScheme(['http://foo.lan', 'https://foo.lan'], 'https://foo.lan')).toBeNull()
     expect(hostOnOtherScheme(['http://foo.lan'], 'https://foo.lan')).toBe('http://foo.lan')
+  })
+
+  it('moves a host saved with the other scheme’s own port written out', async () => {
+    const h = harness()
+    await h.connection.signIn({ url: 'http://foo.lan:443', method: 'password', username: 'eric', password: 'pw' })
+    h.hostList.rename!('http://foo.lan:443', 'Foo')
+
+    const result = await h.connection.signIn({ url: 'https://foo.lan', method: 'password', username: 'eric', password: 'pw2' })
+
+    expect(result).toEqual({ ok: true, movedFrom: 'http://foo.lan:443' })
+    expect(h.hostList.list!().map(host => host.url)).toEqual(['https://foo.lan'])
+    expect(h.hostList.list!()[0]).toMatchObject({ name: 'Foo' })
+    await opened(h.connection, 'https://foo.lan')
   })
 })
 

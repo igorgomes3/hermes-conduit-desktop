@@ -59293,5 +59293,20 @@
     "tr": "Genel",
     "zh-Hans": "通用",
     "zh-Hant": "一般"
+  },
+  "Plugin items": {
+    "de": "Plugin-Elemente",
+    "es": "Elementos de plugins",
+    "fr": "Éléments des plugins",
+    "id": "Item plugin",
+    "it": "Elementi dei plugin",
+    "ja": "プラグインの項目",
+    "ko": "플러그인 항목",
+    "pl": "Elementy wtyczek",
+    "pt-BR": "Itens de plugins",
+    "ru": "Элементы плагинов",
+    "tr": "Eklenti öğeleri",
+    "zh-Hans": "插件项目",
+    "zh-Hant": "外掛項目"
   }
 }

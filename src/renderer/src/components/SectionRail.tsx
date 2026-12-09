@@ -14,6 +14,7 @@ import {
 } from '../state/railSections'
 import { glyphs, sectionTitle, shortcutForSection } from '../state/shortcuts'
 import type { PluginNavItem } from '../plugins/contributions'
+import { PluginBarButton } from './PluginBarButton'
 import { Icon } from './icons'
 import { NavGlyph } from './navGlyphs'
 import { SortableList, droppedBeside, onlyVertical, useSortableItem } from './Sortable'
@@ -242,6 +243,7 @@ export function SectionRail({
         ) : null}
         {faces}
         <span className="spacer" />
+        <PluginBarButton />
         <button
           className="railbtn"
           aria-label={settingsDot ? t('Settings, an update is ready') : t('Settings')}

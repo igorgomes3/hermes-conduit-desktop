@@ -9,7 +9,9 @@ import {
   PALETTE_AREA,
   ROUTES_AREA,
   SIDEBAR_NAV_AREA,
+  STATUSBAR_AREAS,
   THEMES_AREA,
+  TITLEBAR_AREAS,
   Button,
   Checkbox,
   Dialog,
@@ -158,6 +160,21 @@ export default {
         id: 'look',
         area: APPEARANCE_AREAS.extra,
         render: () => jsx('div', { 'data-tide-look': '', children: jsx(ListRow, { title: 'Tide Table', description: 'High tides are drawn in the accent color.' }) })
+      },
+      // Hermes' status bar and title bar: Conduit lists both behind one button at the rail's foot.
+      { id: 'next', area: STATUSBAR_AREAS.right, data: { id: 'tide-table.next', label: 'Next high tide', detail: '10:31', title: 'Open Tide Table', to: '/tide-table' } },
+      {
+        id: 'gauge',
+        area: TITLEBAR_AREAS.right,
+        data: {
+          id: 'tide-table.gauge',
+          label: 'Harbor gauge',
+          badge: 2,
+          menuItems: [
+            { id: 'read', label: 'Read it now', onSelect: () => host.notify({ kind: 'info', message: 'Gauge read' }) },
+            { id: 'hidden', label: 'Never shown', hidden: true }
+          ]
+        }
       },
       { id: 'open', area: PALETTE_AREA, data: { id: 'tide-table.open', label: 'Open Tide Table', action: 'tide-table.jump', keywords: ['tide'], run: () => host.navigate('/tide-table') } },
       { id: 'jump', area: KEYBINDS_AREA, data: { id: 'tide-table.jump', label: 'Open Tide Table', category: 'Tide Table', defaults: ['mod+alt+t'], run: () => host.navigate('/tide-table') } }

@@ -186,6 +186,22 @@ await check('its card is at the end of Appearance', async () => {
   await page.locator('[data-plugin-appearance="tide-table"] [data-tide-look]').waitFor()
   await see('High tides are drawn in the accent color.')
 })
+await check("its status bar and title bar items are behind a button at the rail's foot", async () => {
+  const button = page.locator('[data-plugin-bar]')
+  await button.waitFor()
+  // The title bar tool's count is on the button.
+  if ((await button.locator('.badge').textContent()) !== '2') throw new Error("the rail button doesn't carry the item's count")
+  await button.click()
+  const list = page.locator('.plugin-bar-list')
+  await list.getByRole('button', { name: 'Harbor gauge' }).click()
+  await list.getByRole('button', { name: 'Read it now' }).waitFor()
+  if (await list.getByText('Never shown').count()) throw new Error('a hidden menu line is listed')
+  await list.getByRole('button', { name: 'Next high tide' }).click()
+  await see('Listening for the harbor gauge')
+  if (await list.isVisible()) throw new Error('the list stayed open after an item was picked')
+  await rail('Settings')
+  await page.getByRole('button', { name: 'Appearance' }).first().click()
+})
 await check("its theme recolors Conduit, and Conduit's own look comes back", async () => {
   const own = await backdrop()
   await page.getByRole('button', { name: 'Harbor' }).click()

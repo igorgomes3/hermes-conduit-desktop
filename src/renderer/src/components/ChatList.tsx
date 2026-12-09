@@ -19,6 +19,8 @@ import { UpdatingCapsule } from './UpdatingCapsule'
 import { facetOf, isSourceKey, isStarred, isUnread, parseSelection, selectRows, settingFilter, showsUnread, type ChatFilterKey, type ChatMarks } from '../state/chatMarks'
 import { sourceName, sourcesIn, type ChatSource } from '../state/chatSources'
 import { contentRows, useContentSearch } from '../state/contentSearch'
+import type { PageRow } from '../state/livePages'
+import { LivePageFull, foundPageDetail, useFoundPages, type PageSearch } from './LivePages'
 import { arrangePinned, edgeScrollStep, moved, usePinnedOrder } from '../state/pinnedOrder'
 import { gateway, keptGateway } from '../gateway'
 import type { HostBadge, OtherChatRow } from '../state/keptHosts'
@@ -107,6 +109,8 @@ interface Props {
   categories?: ChatCategoriesControl
   /** Under the list, outside its scroll: the one-time Conduit on iPhone card. */
   footer?: ReactNode
+  /** Live Pages the search finds by title, under In messages (hermes-conduit: Pages); none where nothing keeps pages. */
+  pageSearch?: PageSearch
   rows: ChatRow[] | null
   /** Hides the list: the « at its top. */
   onHide?: () => void
@@ -297,9 +301,12 @@ export function ChatList({
   onHide,
   categories,
   onManageCategories,
-  footer
+  footer,
+  pageSearch
 }: Props) {
   const [query, setQuery] = useState('')
+  const foundPages = useFoundPages(pageSearch, query)
+  const [openPage, setOpenPage] = useState<PageRow | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const [menu, setMenu] = useState<{ row: ChatRow; x: number; y: number } | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null)
@@ -1350,10 +1357,27 @@ export function ChatList({
             })}
           </div>
         ) : null}
-        {rows && query.trim() && !sections.length && !contentMatches.length && !content.searching ? (
+        {foundPages.length ? (
+          <div role="group" aria-label={t('Live Pages')}>
+            <div className="sect content-sect">{t('Live Pages')}</div>
+            {foundPages.map(found => (
+              <div key={found.key} className="row-wrap">
+                <button className="row" onClick={() => setOpenPage(found)}>
+                  <span className="row-top">
+                    <span className="row-title">{found.page.title}</span>
+                    <span className="meta row-time">{timeLabel(found.page.updatedAt * 1000, today)}</span>
+                  </span>
+                  <span className="meta content-snippet">{foundPageDetail(found)}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {rows && query.trim() && !sections.length && !contentMatches.length && !content.searching && !foundPages.length ? (
           <div className="empty">{t('No matching conversations')}</div>
         ) : null}
       </div>
+      {openPage ? <LivePageFull key={openPage.key} store={openPage.store} id={openPage.page.id} title={openPage.page.title} onClose={() => setOpenPage(null)} /> : null}
       <UpdatingCapsule shown={!!updating && sections.length > 0} />
       {footer}
       {menu ? (

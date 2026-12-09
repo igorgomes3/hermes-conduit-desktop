@@ -7,6 +7,8 @@
  * (capability `pages`); a reply shows one with `::page{id="…"}`.
  */
 
+import { searchFold } from './searchFold'
+
 export const PAGES_PATH = '/api/plugins/conduit_push/pages'
 export const PAGES_CAPABILITY = 'pages'
 /** The host's limit on a page's data, which a single value can't pass. */
@@ -179,6 +181,13 @@ export function matchingRows(rows: readonly PageRow[], query: string): PageRow[]
   const words = query.trim().toLowerCase()
   if (!words) return [...rows]
   return rows.filter(row => [row.page.title, row.page.description, row.store.label ?? ''].some(value => value.toLowerCase().includes(words)))
+}
+
+/** The Chats search's Live Pages: by title alone, accents and case folded as its chats are (`searchFold`). */
+export function titledRows(rows: readonly PageRow[], query: string): PageRow[] {
+  const words = searchFold(query.trim())
+  if (!words) return []
+  return rows.filter(row => searchFold(row.page.title).includes(words))
 }
 
 /**

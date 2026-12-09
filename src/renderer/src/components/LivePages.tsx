@@ -27,6 +27,7 @@ import {
   parsePages,
   rowKey,
   storeKey,
+  titledRows,
   type PageDirective,
   type PageHttp,
   type PageMeta,
@@ -113,6 +114,62 @@ async function farProfiles(url: string): Promise<string[]> {
   if (read) farProfileNames.set(url, { names: read, at: Date.now() })
   return read ?? last?.names ?? ['default']
 }
+
+/** Where the Chats search looks for Live Pages: this dashboard's stores and the combined ones that keep pages. */
+export interface PageSearch {
+  connected: boolean
+  /** This dashboard's stores (`ownStores`). */
+  stores: readonly PageStore[]
+  /** Whether this dashboard's plugin keeps pages; null until it has answered. */
+  served: boolean | null
+  /** The other combined dashboards whose plugins keep pages. */
+  farHosts: readonly string[]
+}
+
+/**
+ * The Live Pages whose title matches the Chats search, read once a search
+ * starts (and again when the stores change), not at each key. A store that
+ * can't be read lists none.
+ */
+export function useFoundPages(search: PageSearch | undefined, query: string): PageRow[] {
+  const searching = !!search?.connected && query.trim().length > 0
+  const [rows, setRows] = useState<PageRow[]>([])
+  const own = search?.served ? search.stores : NO_STORES
+  const ownKey = own.map(store => `${storeKey(store)}\u0000${store.label ?? ''}`).join('\n')
+  const farKey = (search?.farHosts ?? []).join('\n')
+  useEffect(() => {
+    if (!searching) return
+    let live = true
+    void (async () => {
+      const far: PageStore[] = []
+      for (const url of farKey ? farKey.split('\n') : []) {
+        const name = hostName(url)
+        for (const profile of await farProfiles(url)) far.push({ host: url, profile, label: profile === 'default' ? name : `${name} · ${profile}` })
+      }
+      const read = await Promise.all(
+        [...own, ...far].map(async store => {
+          try {
+            return { store, pages: parsePages(await httpFor(store)('GET', pagesPath(store.profile))) ?? [] }
+          } catch {
+            return { store, pages: [] }
+          }
+        })
+      )
+      if (live) setRows(pageRows(read))
+    })()
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searching, ownKey, farKey])
+  return useMemo(() => (searching ? titledRows(rows, query) : NO_ROWS), [searching, rows, query])
+}
+
+const NO_STORES: readonly PageStore[] = []
+const NO_ROWS: PageRow[] = []
+
+/** What a found page's row says under its title: whose it is, when it isn't the profile in use's. */
+export const foundPageDetail = (row: PageRow): string => (row.store.label ? `${t('Live Page')} · ${row.store.label}` : t('Live Page'))
 
 // --- A page's address ---------------------------------------------------------------
 

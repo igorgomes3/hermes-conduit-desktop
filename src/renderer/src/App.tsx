@@ -965,6 +965,7 @@ function Shell({
     () => ownStores(chatProfile, includedInAll((roster.bots ?? []).map(bot => bot.name), readLeftOut()), roster.bots ?? []),
     [chatProfile, roster.bots]
   )
+  const pageSearch = useMemo(() => ({ connected, stores: pageStores, served: livePages.own, farHosts: livePages.far }), [connected, pageStores, livePages.own, livePages.far])
   const livePagesHere = useMemo(() => ({ served: livePages.own, onAll: () => setSection('pages') }), [livePages.own])
   const visiblePinnedRail = useMemo(
     () => pinnedRail.filter(s => (s === 'inbox' ? inbox.available : s === 'pages' ? pagesAvailable : true)),
@@ -3817,6 +3818,7 @@ function Shell({
               ) : (
                 <ChatList
                   rows={listedRows}
+                  pageSearch={pagesAvailable ? pageSearch : undefined}
                   error={list.error}
                   updating={list.updating}
                   ownProfileOnly={list.ownProfileOnly}

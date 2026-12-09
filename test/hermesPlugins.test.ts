@@ -5,9 +5,9 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { codeOnly, findImports, namedImports, rewriteImports } from '../src/renderer/src/plugins/imports'
-import { pluginBackendPath, pluginNavItems, routeFor, type Contribution } from '../src/renderer/src/plugins/contributions'
+import { askUntil, pluginBackendPath, pluginNavItems, routeFor, type Contribution } from '../src/renderer/src/plugins/contributions'
 
 const MAP = { '@hermes/plugin-sdk': 'blob:kit', react: 'blob:react', 'react/jsx-runtime': 'blob:jsx', 'react/jsx-dev-runtime': 'blob:jsxdev' }
 
@@ -119,5 +119,52 @@ describe('Tailwind for what plugins draw', () => {
     expect(inside).not.toMatch(/:root|:host/)
     // The variables a utility leans on are registered where `@property` is allowed.
     expect(css.slice(0, scopeAt)).toContain('@property --tw-space-y-reverse')
+  })
+
+  it("names Tailwind's keyframes its own way, so Conduit's pulse keeps its own", async () => {
+    const { createCompiler, stylesFor } = await import('../src/renderer/src/plugins/tailwind')
+    const theme = readFileSync(resolve(import.meta.dirname, '../node_modules/tailwindcss/theme.css'), 'utf8')
+    const css = await stylesFor(['animate-pulse', 'animate-spin', 'animate-[pulse_1s_infinite]', '[animation-name:pulse]'], createCompiler(theme))
+    expect(css).toContain('@keyframes hp-tw-pulse')
+    expect(css).toContain('@keyframes hp-tw-spin')
+    expect(css).not.toMatch(/@keyframes (pulse|spin)\b/)
+    // Every place an animation is named points at the renamed one.
+    expect(css).toMatch(/--animate-pulse:\s*hp-tw-pulse\b/)
+    expect(css).toMatch(/animation:\s*hp-tw-pulse 1s infinite/)
+    expect(css).toMatch(/animation-name:\s*hp-tw-pulse\b/)
+    expect(css).not.toMatch(/(?:animation|animation-name|--animate-[\w-]+):\s*(pulse|spin)\b/)
+  })
+
+  it('asks again only after the last ask settled, and stops once there is an answer', async () => {
+    vi.useFakeTimers()
+    try {
+      let answered = false
+      const settle: Array<() => void> = []
+      const ask = vi.fn(() => new Promise<void>(resolve => settle.push(resolve)))
+      const stop = askUntil(ask, () => answered, 5000)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(ask).toHaveBeenCalledTimes(1)
+      // A slow ask is left alone however long it takes.
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(ask).toHaveBeenCalledTimes(1)
+      settle[0]()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(ask).toHaveBeenCalledTimes(2)
+      answered = true
+      settle[1]()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(ask).toHaveBeenCalledTimes(2)
+      stop()
+      // A failed ask is asked again; a stop ends it.
+      const failing = vi.fn(() => Promise.reject(new Error('timeout')))
+      const stopFailing = askUntil(failing, () => false, 5000)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(failing).toHaveBeenCalledTimes(2)
+      stopFailing()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(failing).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

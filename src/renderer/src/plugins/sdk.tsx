@@ -20,6 +20,7 @@ import {
   type TextareaHTMLAttributes
 } from 'react'
 import '@vscode/codicons/dist/codicon.css'
+import { t } from '@shared/i18n'
 import { gateway } from '../gateway'
 import { ROUTES_AREA, SIDEBAR_NAV_AREA } from './contributions'
 
@@ -269,7 +270,7 @@ export function StatusDot({ tone = 'neutral', className }: { tone?: string; clas
 }
 
 export function GlyphSpinner({ className }: { className?: string }) {
-  return <span className={cn('hp-spinner', className)} role="status" aria-label="Loading" />
+  return <span className={cn('hp-spinner', className)} role="status" aria-label={t('Loading…')} />
 }
 
 export const Loader = GlyphSpinner
@@ -297,7 +298,7 @@ export function ErrorState({
   ...props
 }: { title?: ReactNode; description?: ReactNode; error?: unknown; message?: ReactNode; onRetry?: () => void; children?: ReactNode }) {
   const text = props.description ?? message ?? (error instanceof Error ? error.message : error ? String(error) : null)
-  return <State kind="error" {...props} description={text} action={onRetry ? <Button onClick={onRetry}>Try again</Button> : null} />
+  return <State kind="error" {...props} description={text} action={onRetry ? <Button onClick={onRetry}>{t('Try again')}</Button> : null} />
 }
 
 export function Kbd({ children }: { children?: ReactNode }) {

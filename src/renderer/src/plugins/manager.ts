@@ -246,7 +246,20 @@ let refreshCount = 0
  * (a timeout, a drop) leaves what is running as it is: only a host that
  * has neither route counts as serving none.
  */
-export async function refreshPlugins(host: string): Promise<void> {
+export function refreshPlugins(host: string): Promise<void> {
+  // A read of this dashboard that is still out answers this ask too: a second
+  // one would only replace it, and a slow host would never be heard.
+  if (reading?.host === host) return reading.read
+  const read = readPlugins(host).finally(() => {
+    if (reading?.read === read) reading = null
+  })
+  reading = { host, read }
+  return read
+}
+
+let reading: { host: string; read: Promise<void> } | null = null
+
+async function readPlugins(host: string): Promise<void> {
   const mine = ++refreshCount
   for (const each of $plugins.get()) if (each.host !== host) unload(each.host, each.folder)
   if ($plugins.get().some(each => each.host !== host)) {

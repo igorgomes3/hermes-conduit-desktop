@@ -80,16 +80,30 @@ export function topLevelRules(css: string): string[] {
 
 /**
  * Tailwind's output, kept to the plugin surfaces. `@property` and
- * `@keyframes` can only stand at the top, so they stay there (their names
- * are Tailwind's own, `--tw-…`); everything else goes inside `@scope`, with
- * the theme's variables set on the surface in place of the document.
+ * `@keyframes` can only stand at the top, so they stay there: a property's
+ * name is Tailwind's own (`--tw-…`), and a keyframes' name (`pulse`, `spin`)
+ * is given a prefix here, since Conduit has animations of those names and
+ * the later sheet would win everywhere. Everything else goes inside
+ * `@scope`, with the theme's variables set on the surface in place of the
+ * document.
  */
+/** Put before the name of each of Tailwind's keyframes, so none replaces one of Conduit's. */
+export const KEYFRAMES_PREFIX = 'hp-tw-'
+
 export function scopeToSurfaces(css: string, surfaces = SURFACES): string {
   const top: string[] = []
   const inside: string[] = []
-  for (const rule of topLevelRules(css)) {
-    if (/^@(property|keyframes|font-face)\b/.test(rule) || /^@layer\s+[\w\s,.-]+;$/.test(rule)) top.push(rule)
-    else inside.push(rule.replace(/:root,\s*:host/g, ':scope').replace(/(^|[\s,{])(?::root|:host)(?=[\s,{])/g, '$1:scope'))
+  const rules = topLevelRules(css)
+  const frames = rules.map(rule => /^@keyframes\s+([\w-]+)/.exec(rule)?.[1]).filter((name): name is string => !!name)
+  // Where an animation is named: `animation`, `animation-name`, and the theme's `--animate-*` values.
+  const named = frames.length ? new RegExp(`((?:animation(?:-name)?|--animate-[\\w-]+)\\s*:[^;{}]*?(?<![\\w-]))(${frames.join('|')})(?![\\w-])`, 'g') : null
+  for (const rule of rules) {
+    if (/^@keyframes\b/.test(rule)) top.push(rule.replace(/^@keyframes\s+/, `$&${KEYFRAMES_PREFIX}`))
+    else if (/^@(property|font-face)\b/.test(rule) || /^@layer\s+[\w\s,.-]+;$/.test(rule)) top.push(rule)
+    else {
+      const scoped = rule.replace(/:root,\s*:host/g, ':scope').replace(/(^|[\s,{])(?::root|:host)(?=[\s,{])/g, '$1:scope')
+      inside.push(named ? scoped.replace(named, `$1${KEYFRAMES_PREFIX}$2`) : scoped)
+    }
   }
   return `${top.join('\n')}\n@scope (${surfaces.split(',').map(each => each.trim()).join(', ')}) {\n${inside.join('\n')}\n}\n`
 }

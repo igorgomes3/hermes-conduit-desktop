@@ -82,3 +82,26 @@ export function pluginNavItems(all: readonly Contribution[]): PluginNavItem[] {
     return [{ id: each.id, path: data.path, label: typeof data.label === 'string' && data.label ? data.label : each.pluginId, codicon: typeof data.codicon === 'string' ? data.codicon : '' }]
   })
 }
+
+/**
+ * Asks again every `every` ms until `done()`, never while an ask is still out:
+ * the next wait starts once the last ask settled, so a slow answer is not
+ * replaced by a newer ask before it can land. Returns the stop.
+ */
+export function askUntil(ask: () => Promise<unknown>, done: () => boolean, every: number): () => void {
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const wait = (): void => {
+    if (stopped || done()) return
+    timer = setTimeout(() => {
+      timer = null
+      if (stopped || done()) return
+      void ask().then(wait, wait)
+    }, every)
+  }
+  wait()
+  return () => {
+    stopped = true
+    if (timer) clearTimeout(timer)
+  }
+}

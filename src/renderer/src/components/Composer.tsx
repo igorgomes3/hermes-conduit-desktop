@@ -6,7 +6,7 @@ import { reasoningLabel } from '../state/models'
 import { APPROVAL_ICONS, approvalModeTitle, type ApprovalMode } from '../state/approvalMode'
 import { Orb } from './Orb'
 import { t } from '@shared/i18n'
-import { LONG_PASTE_CHARACTERS, attachmentLimitBytes, displayName, stagePaste, tooLargeMessage, voiceTooLargeMessage, type StagedAttachment } from '../state/attachments'
+import { LONG_PASTE_CHARACTERS, attachmentLimitBytes, displayName, joinedWithPaste, pastePreview, restagePaste, stagePaste, tooLargeMessage, voiceTooLargeMessage, type StagedAttachment } from '../state/attachments'
 import { stageFile } from '../state/picture'
 import { useRecorder } from '../state/useRecorder'
 import { blobToBase64, durationLabel, transcribe, voiceFileName, voicePromptText } from '../state/voice'
@@ -20,6 +20,7 @@ import type { Bot } from '../state/bots'
 import { carriesReply, excerpt, insertQuote, replyEnvelope, type QuoteRequest, type ReplyReference } from '../state/quote'
 import { ask } from '../state/dialogs'
 import { FileViewer } from './FileViewer'
+import { PastedTextEditor } from './PastedTextEditor'
 import { gatewaySource, usePicture } from './Picture'
 import { appendWorkspacePaths, droppedWorkspaceReference, isWorkspaceDrag, type WorkspaceReference } from '../state/workspaceReferences'
 import { replySpeedLabel, replySpeedSpoken } from '../state/replySpeeds'
@@ -515,12 +516,33 @@ export function Composer({
     area.current?.focus()
   }
 
-  /** A paste goes back in the field, after what was typed. */
-  function unpaste(item: StagedAttachment) {
-    if (item.pastedText === undefined) return
+  /** Paste as text: the paste's words, as its editor has them, go back in the field after what was typed. */
+  function unpaste(item: StagedAttachment, words: string) {
+    setViewingId(null)
+    setNotice(null)
     setAttachments(current => current.filter(a => a.id !== item.id))
-    setText(current => (current ? `${current}\n${item.pastedText}` : item.pastedText!))
+    setText(current => joinedWithPaste(current, words))
     area.current?.focus()
+  }
+
+  /** A paste's editor closed: its edits are kept as the attachment, and a paste left without words is removed, as × does. */
+  function keepPaste(item: StagedAttachment, words: string) {
+    setViewingId(null)
+    area.current?.focus()
+    if (words === item.pastedText) return
+    if (!words.trim()) {
+      setNotice(null)
+      setAttachments(current => current.filter(a => a.id !== item.id))
+      return
+    }
+    const edited = restagePaste(item, words)
+    if (edited.size > attachmentLimitBytes()) {
+      // Grown past what a file may be: the paste stays as it was.
+      setNotice(tooLargeMessage([displayName(item.name)]))
+      return
+    }
+    setNotice(null)
+    setAttachments(current => current.map(a => (a.id === item.id ? edited : a)))
   }
 
   // `/` and the start of a name: Hermes' commands that fit, until a space or Esc.
@@ -1064,14 +1086,13 @@ export function Composer({
               </span>
             ))}
             {attachments.map(a => (
-              <span key={a.id} className="staged-chip" title={a.pastedText !== undefined ? t('Click to put the text back in the message') : t('Preview {name}', { name: a.name })}>
+              <span key={a.id} className="staged-chip" title={a.pastedText !== undefined ? (disabled ? t('Click to read the pasted text') : t('Click to read or edit the pasted text')) : t('Preview {name}', { name: a.name })}>
                 {a.pastedText !== undefined ? (
-                  <>
+                  // A long paste's chip shows its first words and opens it to read or edit, as on the phone.
+                  <button className="staged-open" aria-label={t('Pasted text: {preview}', { preview: pastePreview(a.pastedText) })} onClick={() => setViewingId(a.id)}>
                     <Icon name="file" />
-                    <button className="staged-name link" onClick={() => unpaste(a)}>
-                      {displayName(a.name)}
-                    </button>
-                  </>
+                    <span className="staged-name">{pastePreview(a.pastedText) || displayName(a.name)}</span>
+                  </button>
                 ) : (
                   <button className="staged-open" aria-label={t('Preview {name}', { name: displayName(a.name) })} onClick={() => setViewingId(a.id)}>
                     {a.kind === 'image' ? <img src={`data:${a.mime};base64,${a.base64}`} alt="" /> : <Icon name="file" />}
@@ -1106,7 +1127,11 @@ export function Composer({
           </div>
         ) : null}
         {/* FileViewer portals itself (OverWindow). */}
-        {viewing ? <FileViewer file={{ staged: viewing }} name={displayName(viewing.name)} onClose={closeViewer} /> : null}
+        {viewing?.pastedText !== undefined ? (
+          <PastedTextEditor key={viewing.id} text={viewing.pastedText} readOnly={disabled} onDone={words => keepPaste(viewing, words)} onInsert={words => unpaste(viewing, words)} />
+        ) : viewing ? (
+          <FileViewer file={{ staged: viewing }} name={displayName(viewing.name)} onClose={closeViewer} />
+        ) : null}
         {picked ? (
           <div className="slash-suggestions" role="listbox" aria-label={t('Slash commands')}>
             {suggestions.map((command, i) => (

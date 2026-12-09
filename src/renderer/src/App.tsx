@@ -3,7 +3,7 @@ import { approvalMark } from './state/approvalMode'
 import { profileFollowingOpenChat } from './state/openChatProfile'
 import { ROOM_LEAVE_CAPABILITY } from './state/roomCopies'
 import { isPanePick, notificationTitleFor } from './state/notifications'
-import { ROOM_FILES_CAPABILITY, ROOM_FILES_LINKED_CAPABILITY, ROOM_FILE_PICTURES_CAPABILITY } from './state/roomFiles'
+import { ROOM_FILES_CAPABILITY, ROOM_FILES_LINKED_CAPABILITY, ROOM_FILE_PICTURES_CAPABILITY, ROOM_FILE_READS_CAPABILITY } from './state/roomFiles'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type ComponentProps, type RefObject } from 'react'
 import { gateway, keptGateway, shownHostHttp } from './gateway'
 import { liveCallTarget } from './state/liveCallTarget'
@@ -3463,6 +3463,8 @@ function Shell({
   // Files in rooms with other people's agents go through the plugin, which reads their pictures back.
   const roomFilesStored = roomInvites.capabilities.includes(ROOM_FILES_CAPABILITY)
   const roomFilePictures = roomInvites.capabilities.includes(ROOM_FILE_PICTURES_CAPABILITY)
+  /** The plugin reads back a stored room file of any type (`room-file-reads`), so a sent file's chip opens it. */
+  const roomFileReads = roomInvites.capabilities.includes(ROOM_FILE_READS_CAPABILITY)
   const roomChoicesServed = roomInvites.capabilities.includes(ROOM_RULES_CAPABILITY)
   // What Hermes waits on in each bot's profile: its confirmations, and rooms' and linked people's asks.
   const presentProfiles = useMemo(() => (roster.bots?.length ? roster.bots.map(b => b.name) : ['default']), [roster.bots])
@@ -4425,6 +4427,7 @@ function Shell({
             key={shownCopy.id}
             room={shownCopyRoom}
             readsStoredFiles={roomFilePictures && roomInvites.capabilities.includes(ROOM_FILES_LINKED_CAPABILITY)}
+            opensStoredFiles={roomFileReads && roomInvites.capabilities.includes(ROOM_FILES_LINKED_CAPABILITY)}
             people={{ canSetChoices: roomChoicesServed, freeBusy: roomInvites.freeBusy, canLeave: roomCopies.canLeave, onChanged: () => void roomCopies.refresh() }}
             looks={roomLooks.looks[shownCopy.roomId]}
             onOpenRoomChat={roomChatsServed ? (agent, wrapUp) => openRoomChatWith(shownCopyRoom, agent, wrapUp) : undefined}
@@ -4476,6 +4479,7 @@ function Shell({
               onChanged: () => void groupRooms.refresh()
             }}
             readsStoredFiles={roomFilePictures}
+            opensStoredFiles={roomFileReads}
             looks={roomLooks.looks[openRoom.roomId]}
             onOpenRoomChat={roomChatsServed ? (agent, wrapUp) => openRoomChatWith(openRoom, agent, wrapUp) : undefined}
             bots={roster.bots ?? []}

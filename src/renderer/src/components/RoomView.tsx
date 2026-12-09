@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Bot } from "../state/bots";
 import {
   addressing,
@@ -36,8 +36,9 @@ import { Icon } from "./icons";
 import { PictureGallery, PictureImage, PictureMosaic, PictureProfile, gatewaySource, pictureFrom, usePicture, type PictureSource } from "./Picture";
 import { markdownPictures, replyPictures } from "../state/chatPictures";
 import { displayName, roomUploadProblem } from "../state/attachments";
-import { keptPictures, keptStoredPicture, readRoomPicture, readStoredPicture } from "../state/roomPictures";
-import { isStoredRoomFile, linkedRoomFilesProblem } from "../state/roomFiles";
+import { keptPictures, keptStoredPicture, readRoomPicture, readStoredPicture, roomFileReader } from "../state/roomPictures";
+import { isStoredRoomFile, linkedRoomFilesProblem, type RoomFileBytes } from "../state/roomFiles";
+import { BytesViewer } from "./FileViewer";
 import { t } from "@shared/i18n";
 import { JumpToLatest } from "./JumpToLatest"
 import { atEnd, keepEndInView } from "../state/scrollEnd";
@@ -50,6 +51,8 @@ interface Props {
   storesFiles?: boolean;
   /** The plugin reads back the pictures it stored (and, in a copy, your host's copies of them). */
   readsStoredFiles?: boolean;
+  /** The plugin reads back a stored room file of any type (`room-file-reads`), so a sent file's chip opens it. */
+  opensStoredFiles?: boolean;
   /** Group Info's people in a room with other people's agents: your agents' choices (room-rules), Use my data's free/busy, and Take Out (room-leave). */
   people?: { canSetChoices: boolean; freeBusy: boolean; canLeave: boolean; onChanged: () => void };
   bots: Bot[];
@@ -148,6 +151,40 @@ interface ShownFile {
   dataUrl?: string;
   /** Where the plugin stored it, for one an `@file:` line names. */
   path?: string;
+  /** A file's bytes already here (the sender's own, while it sends), so its chip opens it. */
+  staged?: RoomFileBytes;
+}
+
+/**
+ * A room message's file, by its name (a long paste as "Pasted text"). A click
+ * opens it in the viewer, as the phone's chip opens it in Quick Look: from the
+ * bytes still here while it sends, otherwise read back from Hermes or the
+ * plugin's store. One with nothing to read stays a name.
+ */
+function RoomFileChip({ file, roomId, eventId, opensStored }: { file: ShownFile; roomId: string; eventId?: string; opensStored?: boolean }) {
+  const [viewing, setViewing] = useState(false);
+  const closeViewer = useCallback(() => setViewing(false), []);
+  const name = displayName(file.name);
+  const staged = file.staged;
+  const read = staged ? () => Promise.resolve(staged) : roomFileReader(file, roomId, eventId, opensStored);
+  if (!read) {
+    return (
+      <span className="chip" title={file.path ?? file.name}>
+        <Icon name="file" />
+        <span>{name}</span>
+      </span>
+    );
+  }
+  return (
+    <>
+      <button className="chip" title={t("Open {name}", { name })} onClick={() => setViewing(true)}>
+        <Icon name="file" />
+        <span>{name}</span>
+      </button>
+      {/* BytesViewer portals itself (OverWindow). */}
+      {viewing ? <BytesViewer read={read} name={name} onClose={closeViewer} /> : null}
+    </>
+  );
 }
 
 /**
@@ -182,7 +219,7 @@ function RoomPicture({ roomId, eventId, file, readsStored }: { roomId: string; e
 }
 
 /** A room message's files: pictures as themselves (two or more as one mosaic, desktop#1161), the rest by name. */
-function FileChips({ files, roomId, eventId, readsStored }: { files: ShownFile[]; roomId: string; eventId?: string; readsStored?: boolean }) {
+function FileChips({ files, roomId, eventId, readsStored, opensStored }: { files: ShownFile[]; roomId: string; eventId?: string; readsStored?: boolean; opensStored?: boolean }) {
   const pictures = files.filter((f) => f.kind === "image");
   const rest = files.filter((f) => f.kind !== "image");
   const mosaic = pictures.length > 1;
@@ -195,17 +232,14 @@ function FileChips({ files, roomId, eventId, readsStored }: { files: ShownFile[]
       )}
       {mosaic && rest.length ? <span className="attachments-break" /> : null}
       {rest.map((f, i) => (
-        <span key={i} className="chip" title={f.path ?? f.name}>
-          <Icon name="file" />
-          <span>{displayName(f.name)}</span>
-        </span>
+        <RoomFileChip key={i} file={f} roomId={roomId} eventId={eventId} opensStored={opensStored} />
       ))}
     </div>
   );
 }
 
 /** A group chat: the user's messages and each bot's under its face and name, read from the room's log. */
-export function RoomView({ room: givenRoom, storesFiles = false, readsStoredFiles = false, people, bots, connected, canStop, canAttach, canEditSettings, openSettingsRequest, onSettingsRequestHandled, canContinueDiscussions, canApprove, copy, onRefreshCopies, onDeleteCopy, canPostInCopy = false, copyApprovals = [], copyAnswers = {}, onAnswerCopyApproval, onLeaveCopy, looks, onOpenRoomChat }: Props) {
+export function RoomView({ room: givenRoom, storesFiles = false, readsStoredFiles = false, opensStoredFiles = false, people, bots, connected, canStop, canAttach, canEditSettings, openSettingsRequest, onSettingsRequestHandled, canContinueDiscussions, canApprove, copy, onRefreshCopies, onDeleteCopy, canPostInCopy = false, copyApprovals = [], copyAnswers = {}, onAnswerCopyApproval, onLeaveCopy, looks, onOpenRoomChat }: Props) {
   // Who's who in a room this Hermes hosts with linked people: owners, and who left or was taken out.
   const [whosWho, setWhosWho] = useState<{ roomId: string; people: Map<string, RoomPerson> } | null>(null);
   const [peopleRead, setPeopleRead] = useState(0);
@@ -596,7 +630,7 @@ export function RoomView({ room: givenRoom, storesFiles = false, readsStoredFile
                         onJump={jump(replies.get(item.key)!.quote)}
                       />
                     ) : null}
-                    {item.files ? <FileChips files={shownFiles(item.files)} roomId={room.roomId} eventId={item.key} readsStored={readsStoredFiles} /> : null}
+                    {item.files ? <FileChips files={shownFiles(item.files)} roomId={room.roomId} eventId={item.key} readsStored={readsStoredFiles} opensStored={opensStoredFiles} /> : null}
                     {ownWords(item).trim() ? (
                       <div className="bubble md-bubble">
                         <Markdown text={ownWords(item)} />
@@ -624,7 +658,7 @@ export function RoomView({ room: givenRoom, storesFiles = false, readsStoredFile
                         {item.name}
                         <span className="time">{clock(item.at)}</span>
                       </div>
-                      {item.files ? <FileChips files={shownFiles(item.files)} roomId={room.roomId} eventId={item.key} readsStored={readsStoredFiles} /> : null}
+                      {item.files ? <FileChips files={shownFiles(item.files)} roomId={room.roomId} eventId={item.key} readsStored={readsStoredFiles} opensStored={opensStoredFiles} /> : null}
                       {ownWords(item).trim() ? (
                         <div className="assistant">
                           <div className="bubble person-bubble md-bubble">
@@ -723,6 +757,7 @@ export function RoomView({ room: givenRoom, storesFiles = false, readsStoredFile
                     kind: a.kind,
                     name: a.name,
                     dataUrl: a.kind === "image" ? `data:${a.mime};base64,${a.base64}` : undefined,
+                    staged: a.kind === "image" ? undefined : { name: a.name, mime: a.mime, base64: a.base64 },
                   }))}
                 />
               ) : null}

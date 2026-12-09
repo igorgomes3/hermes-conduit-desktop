@@ -5,7 +5,7 @@ import { chatScaleNow, keepPlaceOnScale, rescaledTop } from '../state/chatScale'
 import { flushSync } from 'react-dom'
 import { cronReportMediaTags, cronReportPreview, joinReplyPictures, mediaKind, splitReply, withoutBoardLines } from '../state/media'
 import { PagePreview, ReplyPage } from './PagePreview'
-import { baseName, type Attachment } from '../state/text'
+import { baseName, namesHostFile, type Attachment } from '../state/text'
 import { displayName } from '../state/attachments'
 import type { PendingRequest } from '@shared/ipc'
 import { TAPBACKS, type Reaction, type ToolItem, type TranscriptItem, type TranscriptState } from '../state/transcript'
@@ -480,12 +480,54 @@ function FileCard({ path, label, link }: { path: string; label?: string; link?: 
   )
 }
 
-function FileChip({ attachment: a }: { attachment: Attachment }) {
-  return (
-    <span className="chip" title={a.value}>
+/**
+ * A sent message's file, by its name (a long paste as "Pasted text"). A click
+ * opens it in the viewer, as the phone's chip opens it in Quick Look: from
+ * the bytes still here for one this window just sent, otherwise read from the
+ * host, with Download. A folder, a picture that wouldn't load and a bare name
+ * with nothing to read stay a name.
+ */
+export function FileChip({ attachment: a }: { attachment: Attachment }) {
+  const profile = useContext(PictureProfile)
+  const [viewing, setViewing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const closeViewer = useCallback(() => setViewing(false), [])
+  const name = displayName(baseName(a.value))
+  const label = (
+    <>
       <Icon name={a.kind === 'image' ? 'image' : 'file'} />
-      <span>{displayName(baseName(a.value))}</span>
-    </span>
+      <span>{name}</span>
+    </>
+  )
+  if (a.kind !== 'file' || !(a.staged || namesHostFile(a.value))) {
+    return (
+      <span className="chip" title={a.value}>
+        {label}
+      </span>
+    )
+  }
+  const download = async () => {
+    setSaving(true)
+    try {
+      sayIfFailed(await saveHostFile(a.value, profile))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <>
+      <button className="chip" title={t('Open {name}', { name })} onClick={() => setViewing(true)}>
+        {label}
+      </button>
+      {/* FileViewer portals itself (OverWindow). */}
+      {viewing ? (
+        <FileViewer
+          file={a.staged ? { staged: a.staged } : { path: a.value, profile, saving, onDownload: () => void download() }}
+          name={name}
+          onClose={closeViewer}
+        />
+      ) : null}
+    </>
   )
 }
 

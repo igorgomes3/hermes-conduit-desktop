@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '@shared/i18n'
 import { gateway } from '../gateway'
 import { isPagePath, stagedViewName, viewedType } from '@shared/viewFileRules'
-import type { StagedAttachment } from '../state/attachments'
+import { isPastedTextName, type StagedAttachment } from '../state/attachments'
 import { parsePreview, readTextPath } from '../state/workspace'
 import { Markdown } from './Markdown'
 import { PageFrame, pageAddress } from './PagePreview'
@@ -50,7 +50,11 @@ export function stagedText(base64: string): string | null {
 /** Where the viewer's file is: on the Hermes host, which Download saves, or staged in the composer, not sent yet. */
 export type ViewedFile =
   | { path: string; profile?: string; saving: boolean; onDownload: () => void }
-  | { staged: StagedAttachment }
+  | { staged: ViewedBytes }
+  | { reading: 'now' | 'failed' }
+
+/** What the viewer needs of a file whose bytes are here: a staged file, or one read back for a sent message. */
+export type ViewedBytes = Pick<StagedAttachment, 'name' | 'mime' | 'base64'>
 
 /**
  * A file a chat's file card opens, over the window, as the phone's card opens
@@ -61,20 +65,25 @@ export type ViewedFile =
  * with Open in Browser for a page (Eric 2026-11-25). A file staged in the
  * composer opens here too, from its chip, to check before it's sent
  * (desktop#611): from a copy of its bytes, its text read from them, a page as
- * its text; it has no Download, being the person's own file.
+ * its text; it has no Download, being the person's own file. A sent
+ * message's file read back as bytes (`BytesViewer`) opens the same way, and
+ * says it is loading, or couldn't be opened, until they're here.
  */
 export function FileViewer({ file, name, onClose }: { file: ViewedFile; name: string; onClose: () => void }) {
   const staged = 'staged' in file ? file.staged : null
   const path = 'path' in file ? file.path : ''
   const profile = 'path' in file ? file.profile : undefined
   const kind = staged ? stagedViewerKind(staged) : viewerKind(path)
+  const reading = 'reading' in file ? file.reading : null
   const [shown, setShown] = useState<Shown>(null)
   useEffect(() => {
     let live = true
     setShown(null)
     const show = (next: Shown) => live && setShown(next)
     const failed = (e: unknown) => show({ error: e instanceof Error && e.message ? e.message : t("Couldn't open this file.") })
-    if (staged) {
+    if (reading) {
+      if (reading === 'failed') show({ error: t("Couldn't open this file.") })
+    } else if (staged) {
       if (kind === 'markdown' || kind === 'text') {
         const text = stagedText(staged.base64)
         show(text === null ? { error: t("This file isn't text, so it can't be shown here.") } : { text })
@@ -103,7 +112,7 @@ export function FileViewer({ file, name, onClose }: { file: ViewedFile; name: st
     return () => {
       live = false
     }
-  }, [path, profile, kind, staged])
+  }, [path, profile, kind, staged, reading])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !inSelectMenu(event)) {
@@ -125,7 +134,8 @@ export function FileViewer({ file, name, onClose }: { file: ViewedFile; name: st
           <Markdown text={shown.text} />
         </div>
       ) : (
-        <pre className="ws-code file-viewer-text">{shown.text}</pre>
+        // A long paste is prose to read, so its lines wrap; any other text keeps its lines, as code does.
+        <pre className={isPastedTextName(staged?.name ?? path) ? 'file-viewer-text file-viewer-paste' : 'ws-code file-viewer-text'}>{shown.text}</pre>
       )
     switch (kind) {
       case 'page':
@@ -178,4 +188,26 @@ export function FileViewer({ file, name, onClose }: { file: ViewedFile; name: st
       </div>
     </OverWindow>
   )
+}
+
+/**
+ * A sent message's file whose bytes are read when it's opened (a room's file,
+ * from Hermes or the plugin's store), shown as a staged file is. A read that
+ * answers null, or fails, says the file couldn't be opened.
+ */
+export function BytesViewer({ read, name, onClose }: { read: () => Promise<ViewedBytes | null>; name: string; onClose: () => void }) {
+  const [bytes, setBytes] = useState<ViewedBytes | null | undefined>(undefined)
+  const reader = useRef(read)
+  useEffect(() => {
+    let live = true
+    reader.current().then(
+      answer => live && setBytes(answer),
+      () => live && setBytes(null)
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  const file = useMemo<ViewedFile>(() => (bytes ? { staged: bytes } : { reading: bytes === null ? 'failed' : 'now' }), [bytes])
+  return <FileViewer file={file} name={name} onClose={onClose} />
 }

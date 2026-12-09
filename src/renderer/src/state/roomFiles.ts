@@ -79,3 +79,30 @@ export function pictureFromRead(response: unknown): string | null {
   const url = (response as { dataUrl?: unknown } | null)?.dataUrl
   return typeof url === 'string' && /^data:image\/(png|jpeg|gif|webp|heic|avif);base64,/.test(url) ? url : null
 }
+
+/** A file's bytes as the viewer takes them. */
+export interface RoomFileBytes {
+  name: string
+  mime: string
+  base64: string
+}
+
+/** The largest room file read back to open, a chat's sent file limit on the phone. */
+const MAX_READ_BYTES = 16 * 1024 * 1024
+const fitsRead = (base64: string) => base64.length > 0 && base64.length <= Math.ceil(MAX_READ_BYTES / 3) * 4
+
+/** A stored room file's bytes from the plugin's read (`{dataUrl}`), any type; null when it's gone or too big. */
+export function bytesFromRead(response: unknown, name: string): RoomFileBytes | null {
+  const url = (response as { dataUrl?: unknown } | null)?.dataUrl
+  const parts = typeof url === 'string' ? /^data:([^;,]*)(?:;[^,]*)?;base64,(.*)$/s.exec(url) : null
+  return parts && fitsRead(parts[2]) ? { name, mime: parts[1] || 'application/octet-stream', base64: parts[2] } : null
+}
+
+/** A room attachment's bytes from Hermes' `groups.attachment.download`; null when it's gone or too big. */
+export function bytesFromDownload(result: unknown, name: string): RoomFileBytes | null {
+  const answer = result as { data_base64?: unknown; mime_type?: unknown; content_type?: unknown } | null
+  const data = answer?.data_base64
+  if (typeof data !== 'string' || !fitsRead(data)) return null
+  const mime = [answer?.mime_type, answer?.content_type].find((m): m is string => typeof m === 'string' && !!m)
+  return { name, mime: mime ?? 'application/octet-stream', base64: data }
+}

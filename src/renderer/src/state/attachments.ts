@@ -122,6 +122,31 @@ export function stagePaste(text: string, id: string, now = new Date()): StagedAt
   return { id, name: pastedTextName(now), kind: 'file', mime: 'text/plain', size: Math.floor((base64.length * 3) / 4), base64, pastedText: text }
 }
 
+/** The same paste holding edited words, under its id and name, so its chip keeps its place. */
+export function restagePaste(paste: StagedAttachment, text: string): StagedAttachment {
+  const base64 = textToBase64(text)
+  return { ...paste, size: Math.floor((base64.length * 3) / 4), base64, pastedText: text }
+}
+
+/** A paste's first words, for its chip: its first line that says anything, as on the phone. */
+export function pastePreview(text: string, limit = 80): string {
+  const line =
+    text
+      .slice(0, 2000)
+      .split(/\r?\n|\r/)
+      .map(l => l.trim())
+      .find(Boolean) ?? ''
+  const letters = Array.from(line)
+  return letters.length > limit ? `${letters.slice(0, limit).join('')}…` : line
+}
+
+/** A paste put back in the message: after what was typed, on a line of its own, as on the phone. */
+export function joinedWithPaste(draft: string, pasted: string): string {
+  if (!pasted) return draft
+  if (!draft.trim()) return pasted
+  return `${draft}${draft.endsWith('\n') ? '\n' : '\n\n'}${pasted}`
+}
+
 /** The message's first 1,000 characters of its paste, so a chat that opens with one gets a title from its words. */
 export function titlePreview(attachments: StagedAttachment[], limit = 1000): string | undefined {
   const preview = attachments.find(a => a.pastedText !== undefined)?.pastedText?.slice(0, limit).trim()

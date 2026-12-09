@@ -1332,7 +1332,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       const trimmed = text.trim()
       if (!trimmed && !attachments.length) return null
       const shown: Attachment[] = attachments.map(a =>
-        a.kind === 'image' ? { kind: 'image', value: a.name, preview: `data:${a.mime};base64,${a.base64}` } : { kind: 'file', value: a.name }
+        a.kind === 'image' ? { kind: 'image', value: a.name, preview: `data:${a.mime};base64,${a.base64}` } : { kind: 'file', value: a.name, staged: { name: a.name, mime: a.mime, base64: a.base64 } }
       )
       const key = `u-${uuid()}`
       // A chat still opening is waited for before its row is drawn, so the resume's answer doesn't wipe it.

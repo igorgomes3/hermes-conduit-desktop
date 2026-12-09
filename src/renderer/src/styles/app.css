@@ -2267,6 +2267,16 @@ body.resizing-columns {
   flex: none;
 }
 
+/* A sent file's chip opens it in the viewer (a long paste to read what was sent). */
+.attachments button.chip {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.attachments button.chip:hover span {
+  text-decoration: underline;
+}
+
 /* Needs you: the rail badge, the page, and the cards that answer. */
 .railbtn {
   position: relative;
@@ -3463,9 +3473,34 @@ html[data-window='quick'] body {
   flex: none;
 }
 
-.staged-name.link {
-  cursor: pointer;
-  text-decoration: underline dotted;
+/* A sent long paste in the viewer: prose, wrapped, in the app's own type. */
+.file-viewer-paste {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A long paste opened from its chip: its words fill the viewer, to read and edit. */
+.pasted-text-area {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+/* The whole view is the field, as the composer's is: no ring around it. */
+.pasted-text-area:focus-visible {
+  outline: none;
 }
 
 .staged-remove {

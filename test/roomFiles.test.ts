@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { roomMessage, roomItems } from '../src/renderer/src/state/groups'
-import { LINKED_MAX_BYTES, ROOM_FILES_PATH, isStoredRoomFile, linkedRoomFilesProblem, pictureFromRead, roomFilesText, storedReference } from '../src/renderer/src/state/roomFiles'
+import { LINKED_MAX_BYTES, ROOM_FILES_PATH, bytesFromDownload, bytesFromRead, isStoredRoomFile, linkedRoomFilesProblem, pictureFromRead, roomFilesText, storedReference } from '../src/renderer/src/state/roomFiles'
 
 const staged = (name: string, size: number, base64 = 'aGk=') => ({ id: name, name, size, mime: 'image/png', base64, kind: 'image' }) as never
 
@@ -49,5 +49,23 @@ describe('files in a room with other people’s agents', () => {
       { host: 'Ana' }
     )
     expect(items[0]).toMatchObject({ kind: 'person', name: 'Bo', text: 'Hi', files: [{ kind: 'image', name: 'p.png' }] })
+  })
+})
+
+describe('a room message’s file read back to open it', () => {
+  it('takes any type from the plugin’s read, by its data URL', () => {
+    expect(bytesFromRead({ dataUrl: 'data:text/plain;charset=utf-8;base64,aGk=' }, 'pasted.txt')).toEqual({ name: 'pasted.txt', mime: 'text/plain', base64: 'aGk=' })
+    expect(bytesFromRead({ dataUrl: 'data:application/pdf;base64,JVBERg==' }, 'a.pdf')).toEqual({ name: 'a.pdf', mime: 'application/pdf', base64: 'JVBERg==' })
+    expect(bytesFromRead({ dataUrl: 'data:;base64,aGk=' }, 'x')?.mime).toBe('application/octet-stream')
+    expect(bytesFromRead({ dataUrl: 'https://example.com/a' }, 'x')).toBeNull()
+    expect(bytesFromRead({ dataUrl: 'data:text/plain;base64,' }, 'x')).toBeNull()
+    expect(bytesFromRead(null, 'x')).toBeNull()
+  })
+
+  it('takes Hermes’ own download, and reads one past 16 MB as gone', () => {
+    expect(bytesFromDownload({ data_base64: 'aGk=' }, 'notes.txt')).toEqual({ name: 'notes.txt', mime: 'application/octet-stream', base64: 'aGk=' })
+    expect(bytesFromDownload({ data_base64: 'aGk=', mime_type: 'text/plain' }, 'notes.txt')?.mime).toBe('text/plain')
+    expect(bytesFromDownload({ data_base64: 'A'.repeat(Math.ceil((16 * 1024 * 1024) / 3) * 4 + 4) }, 'big.bin')).toBeNull()
+    expect(bytesFromDownload({}, 'x')).toBeNull()
   })
 })

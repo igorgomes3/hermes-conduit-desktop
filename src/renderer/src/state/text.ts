@@ -29,7 +29,12 @@ export interface Attachment {
   value: string
   /** A picture's bytes already here, as a data URL (one being sent from this window). */
   preview?: string
+  /** A file's bytes already here (one being sent from this window), so its chip opens it before the chat is read again. */
+  staged?: { name: string; mime: string; base64: string }
 }
+
+/** Whether a sent file's reference is a path on the host to read it from, not a bare name (one whose send never reached Hermes). */
+export const namesHostFile = (value: string) => /[\\/]/.test(value)
 
 export function removeVoiceJobPrefix(text: string): string {
   return text.replace(VOICE_JOB_PREFIX, '').replace(VOICE_CONTEXT, '')

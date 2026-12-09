@@ -4,7 +4,7 @@ import { dockedRoomUrl, type DockedRoomRequest } from '@shared/chatWindows'
 import { t } from '../../../shared/i18n'
 import { ROOM_RULES_CAPABILITY } from '../state/roomChoices'
 import { ROOM_LEAVE_CAPABILITY, canLeave as canLeaveCopy, copyApprovals, copyRoom } from '../state/roomCopies'
-import { ROOM_FILES_CAPABILITY, ROOM_FILES_LINKED_CAPABILITY, ROOM_FILE_PICTURES_CAPABILITY } from '../state/roomFiles'
+import { ROOM_FILES_CAPABILITY, ROOM_FILES_LINKED_CAPABILITY, ROOM_FILE_PICTURES_CAPABILITY, ROOM_FILE_READS_CAPABILITY } from '../state/roomFiles'
 import { ROOM_CHATS_CAPABILITY, wrapUpPrompt } from '../state/roomChats'
 import { openRoomChatHere } from '../state/roomChatOpen'
 import { setAvatarHost, useBots } from '../state/useBots'
@@ -77,6 +77,7 @@ export function DockedRoom({ request }: { request: DockedRoomRequest }) {
             key={copy.id}
             room={copyAsRoom}
             readsStoredFiles={caps.includes(ROOM_FILE_PICTURES_CAPABILITY) && caps.includes(ROOM_FILES_LINKED_CAPABILITY)}
+            opensStoredFiles={caps.includes(ROOM_FILE_READS_CAPABILITY) && caps.includes(ROOM_FILES_LINKED_CAPABILITY)}
             people={{ canSetChoices: caps.includes(ROOM_RULES_CAPABILITY), freeBusy: invites.freeBusy, canLeave: copies.canLeave, onChanged: () => void copies.refresh() }}
             looks={looks.looks[copy.roomId]}
             onOpenRoomChat={onOpenRoomChat}
@@ -118,6 +119,7 @@ export function DockedRoom({ request }: { request: DockedRoomRequest }) {
             storesFiles={caps.includes(ROOM_FILES_CAPABILITY)}
             people={{ canSetChoices: caps.includes(ROOM_RULES_CAPABILITY), freeBusy: invites.freeBusy, canLeave: caps.includes(ROOM_LEAVE_CAPABILITY), onChanged: () => void rooms.refresh() }}
             readsStoredFiles={caps.includes(ROOM_FILE_PICTURES_CAPABILITY)}
+            opensStoredFiles={caps.includes(ROOM_FILE_READS_CAPABILITY)}
             looks={looks.looks[room.roomId]}
             onOpenRoomChat={onOpenRoomChat}
             bots={roster.bots ?? []}

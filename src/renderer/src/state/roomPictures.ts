@@ -11,7 +11,7 @@
 import { gateway } from '../gateway'
 import { pictureType } from './attachments'
 import { PictureCache } from './pictureCache'
-import { ROOM_FILE_READ_PATH, pictureFromRead } from './roomFiles'
+import { ROOM_FILE_READ_PATH, bytesFromDownload, bytesFromRead, isStoredRoomFile, pictureFromRead, type RoomFileBytes } from './roomFiles'
 
 const MAX_BYTES = 16 * 1024 * 1024
 /** Read pictures by attachment id: a data URL, or null for one that won't load. */
@@ -89,4 +89,27 @@ export function readStoredPicture(path: string): Promise<string | null> {
     readingStored.set(path, read)
   }
   return read
+}
+
+/**
+ * Reads a room message's file to open it: one the plugin stored by its path
+ * (`opensStored`: a plugin with `room-file-reads`, which reads any type), one Hermes keeps by the
+ * message that carries it. Null when neither can be read.
+ */
+/** A file near the 16 MB cap takes a while to come as base64, as its upload does. */
+const ROOM_FILE_OPEN_TIMEOUT_MS = 180_000
+
+export function roomFileReader(
+  file: { name: string; path?: string; attachmentId?: string },
+  roomId: string,
+  eventId: string | undefined,
+  opensStored: boolean | undefined
+): (() => Promise<RoomFileBytes | null>) | null {
+  const { name, path, attachmentId } = file
+  if (path && opensStored && isStoredRoomFile(path))
+    return () => gateway.http('GET', `${ROOM_FILE_READ_PATH}?path=${encodeURIComponent(path)}`, undefined, ROOM_FILE_OPEN_TIMEOUT_MS).then(answer => bytesFromRead(answer, name))
+  if (attachmentId && eventId)
+    return () =>
+      gateway.rpc('groups.attachment.download', { room_id: roomId, event_id: eventId, attachment_id: attachmentId }).then(answer => bytesFromDownload(answer, name))
+  return null
 }

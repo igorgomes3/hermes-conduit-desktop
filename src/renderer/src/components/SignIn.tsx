@@ -7,7 +7,7 @@ import { IPhoneAppPanel } from './IPhoneApp'
 import { Troubleshooting } from './Troubleshooting'
 import { composerDrafts } from '../state/composerDrafts'
 import { moveHost } from '../state/composerHistory'
-import { copyHostData, finishHostMove, undoHostCopy } from '../state/hostData'
+import { copyHostData, finishHostMove, followHostMove, undoHostCopy } from '../state/hostData'
 import { switchEndingCall } from '../state/callSwitch'
 import { hostName } from '../state/hostNames'
 import { savedHostUrls } from '../state/savedHosts'
@@ -168,14 +168,17 @@ export function SignIn({
       return
     }
     setBusy(false)
-    if (!result.ok || !moving || result.movedFrom !== moving) {
+    if (!result.ok) {
       undoHostCopy(copied)
-      if (!result.ok) setError(result.error)
+      setError(result.error)
       return
     }
-    finishHostMove(moving, target)
-    composerDrafts.moveHost(moving, target)
-    moveHost(moving, target)
+    // The main process decides which host moved: its list can hold one this window's read of it
+    // did not, and a host it only saved beside (a store without `replace`) moves nothing.
+    const moved = followHostMove(result.movedFrom, target, moving, copied)
+    if (!moved) return
+    composerDrafts.moveHost(moved, target)
+    moveHost(moved, target)
   }
 
   const switchToSaved = savedAs ? (

@@ -42,9 +42,9 @@ import { cleanHeaders, httpsIssue, proxyFetch, withProxyHeaders, type ProxyHeade
 import { t } from '../shared/i18n'
 import { isDownloadPath, isMissingRoutePage } from './hostFiles'
 import { addressNamesNothing } from '../shared/hostNames'
-import { hostOnOtherScheme } from '../shared/hostAddress'
+import { differsOnlyByScheme, hostOnOtherScheme } from '../shared/hostAddress'
 import { describeConnectionFailure } from './connectionFailure'
-import { OidcError, oidcLogin, refreshOidc, revokeOidc, type OidcGrant } from './oidc'
+import { OidcError, canRevokeAt, oidcLogin, refreshOidc, revokeOidc, type OidcGrant } from './oidc'
 
 // One rotation per store and host, including a host kept open in another window.
 const oidcRefreshes = new WeakMap<ConnectionStore, Map<string, Promise<OidcGrant>>>()
@@ -455,8 +455,13 @@ export class Connection {
     } catch {
       // Not an address: the sign-in says so.
     }
-    const result: { ok: true; movedFrom?: string } | { ok: false; error: string } = await this.trySignIn(request, moving ?? undefined)
-    if (result.ok && moving) result.movedFrom = moving
+    // Only a store that can replace moves the host: one that cannot saves it beside the old one, and
+    // the old host stays, so nothing of it is displaced (its sign-in, its window's cookies).
+    const canMove = Boolean(moving) && Boolean(this.deps.store.replace)
+    const result: { ok: true; movedFrom?: string } | { ok: false; error: string } = await this.trySignIn(request, canMove && moving ? moving : undefined)
+    // A move, not a host saved beside the one it came from: trySignIn only replaces where the store
+    // can, and a store without `replace` saves a second host, whose old address still answers.
+    if (result.ok && moving && canMove) result.movedFrom = moving
     // A failed sign-in to another host goes back to the one that was open. One cancelled while
     // its browser was out left that host saved but closed its socket; it opens again too, unless a
     // newer sign-in has taken over, whose own end decides.
@@ -590,9 +595,12 @@ export class Connection {
     else this.deps.store.save(saved)
     this.newOidc.delete(saved)
     // The browser sign-in it replaced ends on Hermes too, or its refresh handle would stay good
-    // at the identity provider with nothing left here to revoke it with.
+    // at the identity provider with nothing left here to revoke it with. A host that changed scheme
+    // left an address that often no longer answers, so the grant goes at the one it answers on now,
+    // where that address can take a revoke at all (`revokeOidc` reaches https or this computer).
     if (displaced?.method === 'oidc' && displaced.oidc && displaced.oidc.refresh_token !== saved.oidc?.refresh_token) {
-      void revokeOidc(displaced.url, displaced.oidc, this.fetchFor(displaced)).catch(() => {})
+      const at = differsOnlyByScheme(displaced.url, url) && canRevokeAt(url) ? url : displaced.url
+      void revokeOidc(at, displaced.oidc, this.fetchFor(displaced)).catch(() => {})
     }
     // What the sign-in window kept for the sign-in this one replaced goes, unless this one is the window's too, at that address.
     if (displaced?.method === 'browser' && (saved.method !== 'browser' || new URL(displaced.url).origin !== new URL(url).origin)) {

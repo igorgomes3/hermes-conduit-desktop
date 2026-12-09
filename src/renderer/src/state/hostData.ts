@@ -45,7 +45,7 @@ export function copyHostData(from: string, to: string, storage: Storage = localS
 }
 
 /** The sign-in at the new address failed: the copies go. */
-export function undoHostCopy(written: string[], storage: Storage = localStorage): void {
+export function undoHostCopy(written: readonly string[], storage: Storage = localStorage): void {
   for (const key of written) {
     try {
       storage.removeItem(key)
@@ -80,4 +80,31 @@ export function finishHostMove(from: string, to: string, storage: Storage = loca
   } catch {
     // Storage blocked: what's left keeps the old address and is never read again.
   }
+}
+
+/**
+ * A sign-in at a saved host's address on the other scheme (shared/hostAddress.ts), after the main
+ * process answered: the address the host left, or null when nothing moved. The main process
+ * decides which host moved, not this window's list, which can be older than the host it moved;
+ * `guessed` is the address this window worked the move out from, and `copied` the keys it wrote
+ * for that guess before the sign-in. A different address means those copies were the wrong
+ * host's: they go, and the address that moved has its keys copied here.
+ */
+export function followHostMove(
+  movedFrom: string | undefined,
+  to: string,
+  guessed: string | null,
+  copied: readonly string[],
+  storage: Storage = localStorage
+): string | null {
+  if (!movedFrom) {
+    undoHostCopy(copied, storage)
+    return null
+  }
+  if (movedFrom !== guessed) {
+    undoHostCopy(copied, storage)
+    copyHostData(movedFrom, to, storage)
+  }
+  finishHostMove(movedFrom, to, storage)
+  return movedFrom
 }

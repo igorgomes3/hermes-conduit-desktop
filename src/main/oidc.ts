@@ -53,6 +53,16 @@ function nativeEndpoint(baseUrl: string, path: string): URL {
   return url
 }
 
+/** Whether a grant can be sent to this address at all: `nativeEndpoint`'s rule, asked before trying. */
+export function canRevokeAt(baseUrl: string): boolean {
+  try {
+    nativeEndpoint(baseUrl, '/')
+    return true
+  } catch {
+    return false
+  }
+}
+
 function nonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }

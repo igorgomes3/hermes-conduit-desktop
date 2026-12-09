@@ -3,7 +3,7 @@ import { Connection } from '../src/main/connection'
 import type { Fetch } from '../src/main/auth'
 import { createHostList } from '../src/main/hosts'
 import type { WebSocketLike } from '../src/vendor/hermes-shared/json-rpc-gateway'
-import { copyHostData, finishHostMove, undoHostCopy } from '../src/renderer/src/state/hostData'
+import { copyHostData, finishHostMove, followHostMove, undoHostCopy } from '../src/renderer/src/state/hostData'
 import { DraftStore, draftStoreKey } from '../src/renderer/src/state/composerDrafts'
 import { differsOnlyByScheme, hostOnOtherScheme } from '../src/shared/hostAddress'
 
@@ -32,7 +32,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const opened = (connection: { current(): { phase?: string; url?: string } | null }, url: string) =>
   vi.waitFor(() => expect(connection.current()).toMatchObject({ phase: 'open', url }), { timeout: 5_000, interval: 20 })
 
-function harness() {
+function harness({ replace }: { replace?: boolean } = {}) {
   const logins: string[] = []
   const sentHeaders: Headers[] = []
   const fetchImpl: Fetch = async (input, init = {}) => {
@@ -49,6 +49,9 @@ function harness() {
   }
   const sockets: FakeSocket[] = []
   const hostList = createHostList(() => undefined, { hosts: [], active: null })
+  // A store from before `replace` (every store in the app has one): a sign-in at the other scheme
+  // saves a host beside the old one.
+  if (replace === false) delete hostList.replace
   const connection = new Connection({
     fetch: fetchImpl,
     store: hostList,
@@ -121,6 +124,117 @@ describe('A host that changed scheme', () => {
     // Both already saved (a build before this): neither is the other's.
     expect(hostOnOtherScheme(['http://foo.lan', 'https://foo.lan'], 'https://foo.lan')).toBeNull()
     expect(hostOnOtherScheme(['http://foo.lan'], 'https://foo.lan')).toBe('http://foo.lan')
+  })
+
+  it('reports no move from a store that saves the host beside the one it came from', async () => {
+    const h = harness({ replace: false })
+    await h.connection.signIn({ url: 'http://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })
+
+    const result = await h.connection.signIn({ url: 'https://foo.lan:9119', method: 'password', username: 'eric', password: 'pw2' })
+
+    // Both are saved: nothing moved, so the window keeps what it holds for the old address there.
+    expect(result).toEqual({ ok: true })
+    expect(h.hostList.list!().map(host => host.url)).toEqual(['http://foo.lan:9119', 'https://foo.lan:9119'])
+    expect(h.hostList.get!('http://foo.lan:9119')).toMatchObject({ password: 'pw' })
+  })
+
+  it('revokes the sign-in it displaced where the host answers now, not at the address it left', async () => {
+    const grant = { access_token: 'a', refresh_token: 'old-refresh', expires_at: 1, provider: 'self-hosted' }
+    const hostList = createHostList(() => undefined, { hosts: [{ url: 'http://foo.lan:9119', method: 'oidc', oidc: grant }], active: 'http://foo.lan:9119' })
+    const revokes: string[] = []
+    const fetchImpl: Fetch = async input => {
+      const url = new URL(String(input))
+      if (url.pathname === '/auth/password-login') return json({ ok: true }, 200, { 'Set-Cookie': 'hermes_session=s; Path=/' })
+      if (url.pathname === '/api/auth/ws-ticket') return json({ ticket: 'T' })
+      if (url.pathname === '/auth/logout') {
+        revokes.push(url.origin)
+        return new Response(null, { status: 302, headers: { Location: '/login' } })
+      }
+      return json({ detail: 'Not Found' }, 404)
+    }
+    const connection = new Connection({
+      fetch: fetchImpl,
+      store: hostList,
+      createSocket: url => new FakeSocket(url) as unknown as WebSocketLike,
+      onStatus: () => undefined,
+      onEvent: () => undefined,
+      onRequests: () => undefined,
+      setTimeout: () => undefined,
+      clearTimeout: () => undefined
+    })
+
+    const result = await connection.signIn({ url: 'https://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })
+
+    expect(result).toEqual({ ok: true, movedFrom: 'http://foo.lan:9119' })
+    // The http address often no longer answers on a scheme move: the grant goes at the one that does.
+    await vi.waitFor(() => expect(revokes).toEqual(['https://foo.lan:9119']), { timeout: 5_000, interval: 20 })
+  })
+
+  it('leaves the displaced sign-in alone when the store saves beside instead of replacing', async () => {
+    const grant = { access_token: 'a', refresh_token: 'old-refresh', expires_at: 1, provider: 'self-hosted' }
+    const hostList = createHostList(() => undefined, { hosts: [{ url: 'http://foo.lan:9119', method: 'oidc', oidc: grant }], active: 'http://foo.lan:9119' })
+    delete hostList.replace
+    const revokes: string[] = []
+    const fetchImpl: Fetch = async input => {
+      const url = new URL(String(input))
+      if (url.pathname === '/auth/password-login') return json({ ok: true }, 200, { 'Set-Cookie': 'hermes_session=s; Path=/' })
+      if (url.pathname === '/api/auth/ws-ticket') return json({ ticket: 'T' })
+      if (url.pathname === '/auth/logout') {
+        revokes.push(url.origin)
+        return new Response(null, { status: 302, headers: { Location: '/login' } })
+      }
+      return json({ detail: 'Not Found' }, 404)
+    }
+    const connection = new Connection({
+      fetch: fetchImpl,
+      store: hostList,
+      createSocket: url => new FakeSocket(url) as unknown as WebSocketLike,
+      onStatus: () => undefined,
+      onEvent: () => undefined,
+      onRequests: () => undefined,
+      setTimeout: () => undefined,
+      clearTimeout: () => undefined
+    })
+
+    const result = await connection.signIn({ url: 'https://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })
+
+    // The old host is still saved and still answers: nothing of it was displaced, so its sign-in stays.
+    expect(result).toEqual({ ok: true })
+    expect(hostList.list!().map(host => host.url)).toEqual(['http://foo.lan:9119', 'https://foo.lan:9119'])
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(revokes).toEqual([])
+  })
+
+  it('keeps the address that answers for the revoke when the move ends on plain http', async () => {
+    const grant = { access_token: 'a', refresh_token: 'old-refresh', expires_at: 1, provider: 'self-hosted' }
+    const hostList = createHostList(() => undefined, { hosts: [{ url: 'https://foo.lan:9119', method: 'oidc', oidc: grant }], active: 'https://foo.lan:9119' })
+    const revokes: string[] = []
+    const fetchImpl: Fetch = async input => {
+      const url = new URL(String(input))
+      if (url.pathname === '/auth/password-login') return json({ ok: true }, 200, { 'Set-Cookie': 'hermes_session=s; Path=/' })
+      if (url.pathname === '/api/auth/ws-ticket') return json({ ticket: 'T' })
+      if (url.pathname === '/auth/logout') {
+        revokes.push(url.origin)
+        return new Response(null, { status: 302, headers: { Location: '/login' } })
+      }
+      return json({ detail: 'Not Found' }, 404)
+    }
+    const connection = new Connection({
+      fetch: fetchImpl,
+      store: hostList,
+      createSocket: url => new FakeSocket(url) as unknown as WebSocketLike,
+      onStatus: () => undefined,
+      onEvent: () => undefined,
+      onRequests: () => undefined,
+      setTimeout: () => undefined,
+      clearTimeout: () => undefined
+    })
+
+    const result = await connection.signIn({ url: 'http://foo.lan:9119', method: 'password', username: 'eric', password: 'pw' })
+
+    expect(result).toEqual({ ok: true, movedFrom: 'https://foo.lan:9119' })
+    // `revokeOidc` only reaches https or this computer, so a move to plain http keeps the old address.
+    await vi.waitFor(() => expect(revokes).toEqual(['https://foo.lan:9119']), { timeout: 5_000, interval: 20 })
   })
 
   it('moves a host saved with the other scheme’s own port written out', async () => {
@@ -241,5 +355,40 @@ describe('what this computer keeps for a moved host', () => {
     drafts.moveHost(from, to)
     expect(drafts.peek(draftStoreKey(to, 'chat1'))).toMatchObject({ text: 'hi' })
     expect(drafts.peek(draftStoreKey(from, 'chat1'))).toBeNull()
+  })
+
+  it('follows the address the main process moved, where this window’s own list said another', () => {
+    const s = new MemoryStorage()
+    const guessed = 'https://b.example'
+    s.setItem(`conduit.chatMarks.${from}`, '{}')
+    s.setItem(`conduit.chatMarks.${guessed}`, '[]')
+    // The window worked the move out from its own (older) list and copied that host's keys.
+    const copied = copyHostData(guessed, to, s)
+    expect(s.getItem(`conduit.chatMarks.${to}`)).toBe('[]')
+
+    expect(followHostMove(from, to, guessed, copied, s)).toBe(from)
+
+    // The guess's copy is gone and the host that moved has its keys at the new address.
+    expect(s.getItem(`conduit.chatMarks.${to}`)).toBe('{}')
+    expect(s.getItem(`conduit.chatMarks.${from}`)).toBeNull()
+    expect(s.getItem(`conduit.chatMarks.${guessed}`)).toBe('[]')
+  })
+
+  it('takes the copies back when the main process moved no host, and when it moved the one it worked out', () => {
+    const none = new MemoryStorage()
+    none.setItem(`conduit.chatMarks.${from}`, '{}')
+    const nothingCopied = copyHostData(from, to, none)
+    expect(followHostMove(undefined, to, from, nothingCopied, none)).toBeNull()
+    expect(none.getItem(`conduit.chatMarks.${to}`)).toBeNull()
+    expect(none.getItem(`conduit.chatMarks.${from}`)).toBe('{}')
+
+    const same = new MemoryStorage()
+    same.setItem(`conduit.chatMarks.${from}`, '{}')
+    same.setItem('conduit.lastHost', from)
+    const written = copyHostData(from, to, same)
+    expect(followHostMove(from, to, from, written, same)).toBe(from)
+    expect(same.getItem(`conduit.chatMarks.${to}`)).toBe('{}')
+    expect(same.getItem(`conduit.chatMarks.${from}`)).toBeNull()
+    expect(same.getItem('conduit.lastHost')).toBe(to)
   })
 })

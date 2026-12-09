@@ -307,6 +307,8 @@ import { TerminalSettings } from './components/TerminalSettings'
 import { SectionRail } from './components/SectionRail'
 import { HermesPluginPage } from './components/HermesPluginPage'
 import { $contributions, pluginNavItems, routeFor } from './plugins/contributions'
+import { paneOfTab, paneTab, pluginPanes } from './plugins/panes'
+import { PluginPanePanel } from './components/PluginPanePanel'
 import { refreshPlugins, unloadAllPlugins } from './plugins/manager'
 import { hostState, setActionRunner, setNavigator, useValue } from './plugins/sdk'
 import { acceleratorComboName, commandFor } from './plugins/commands'
@@ -1661,14 +1663,20 @@ function Shell({
   }, [connected, screenProfile, screenHosts])
   // The chat's artifacts beside it, after the phone's In This Chat sheet.
   const [artifactsOpen, setArtifactsOpen] = useState(false)
+  // A Hermes Desktop plugin's panes are tabs of the side panel too (plugins/panes.ts): the one open, by its key.
+  const panes = useMemo(() => pluginPanes(pluginContributions), [pluginContributions])
+  const paneTitles = useMemo(() => Object.fromEntries(panes.map(pane => [paneTab(pane.key), pane.title])), [panes])
+  const [paneOpen, setPaneOpen] = useState<string | null>(null)
   // The side panel's tabs (Eric, 2026-11-20, option C, softer): the bot's Work, In This Chat and the chat's Files, where the chat has them, one open at a time.
   const panelTabs: PanelTab[] = [
     ...(workHere && (work.snapshot || work.error || workBeside) ? (['work'] as const) : []),
     ...(selected.id ? (['chat'] as const) : []),
     ...(chat.cwd ? (['files'] as const) : []),
-    ...(browserBot ? (['browser'] as const) : [])
+    ...(browserBot ? (['browser'] as const) : []),
+    ...panes.map(pane => paneTab(pane.key))
   ]
-  const shownTab: PanelTab | null = artifactsOpen && selected.id ? 'chat' : workPanelUp ? 'work' : filesOpen && chat.cwd ? 'files' : browserOpen && browserBot ? 'browser' : null
+  const shownPane = paneOpen ? (panes.find(pane => pane.key === paneOpen) ?? null) : null
+  const shownTab: PanelTab | null = artifactsOpen && selected.id ? 'chat' : workPanelUp ? 'work' : filesOpen && chat.cwd ? 'files' : browserOpen && browserBot ? 'browser' : shownPane ? paneTab(shownPane.key) : null
   const lastTab = useRef<PanelTab>('work')
   // Set by an explicit pick, so a pick made with the move to another bot (a Needs you row opening its Work) is that bot's.
   const panelPicked = useRef(false)
@@ -1683,13 +1691,18 @@ function Shell({
     setWorkOpen(tab === 'work')
     showFiles(tab === 'files')
     showBrowser(tab === 'browser')
+    setPaneOpen(paneOfTab(tab))
   }
   const openTabRef = useRef(openTab)
   openTabRef.current = openTab
   // The tab is remembered per bot (Eric, 2026-12-05): moving to another bot brings back the tab it was left on, or
   // the panel closed; a bot never set keeps what shows. Every way the panel changes (a tab, a close, a reveal) is kept.
   const panelBot = dockedChat ? null : botPanelKey(status.url, selected.profile)
-  const panelChoice: PanelTab | null = artifactsOpen ? 'chat' : workOpen ? 'work' : filesOpen ? 'files' : browserOpen ? 'browser' : null
+  const panelChoice: PanelTab | null = artifactsOpen ? 'chat' : workOpen ? 'work' : filesOpen ? 'files' : browserOpen ? 'browser' : paneOpen ? paneTab(paneOpen) : null
+  // One of Conduit's own tabs opened some other way (a file revealed, the bot's browser asked for) takes the pane's place.
+  useEffect(() => {
+    if (artifactsOpen || workOpen || filesOpen || browserOpen) setPaneOpen(null)
+  }, [artifactsOpen, workOpen, filesOpen, browserOpen])
   const panelBotSeen = useRef<string | null>(null)
   useLayoutEffect(() => {
     if (!panelBot) return
@@ -1703,6 +1716,7 @@ function Shell({
         setWorkOpen(kept === 'work')
         showFiles(kept === 'files')
         showBrowser(kept === 'browser')
+        setPaneOpen(paneOfTab(kept))
         return
       }
     }
@@ -1734,7 +1748,7 @@ function Shell({
   })
   const workDot = workHere ? workCount(work.snapshot) : null
   // The tabs show where there's more than one to pick between.
-  const panelTabBar = shownTab && panelTabs.length > 1 ? <PanelTabs tabs={panelTabs} shown={shownTab} onPick={openTab} work={work.snapshot} /> : null
+  const panelTabBar = shownTab && panelTabs.length > 1 ? <PanelTabs tabs={panelTabs} shown={shownTab} onPick={openTab} work={work.snapshot} paneTitles={paneTitles} /> : null
   // The list's and the side panel's widths, dragged by the lines beside them and kept on this device.
   const [listStored, setListStored] = useState(() => readWidth(LIST_COLUMN))
   const [panelStored, setPanelStored] = useState(() => readWidth(PANEL_COLUMN))
@@ -4270,7 +4284,7 @@ function Shell({
               <ColumnDivider label={t('Workbench width')} bounds={BENCH_COLUMN} sign={-1} width={benchWidth} onLive={setBenchLive} onCommit={commitBench} />
             ) : dockedChat ? null : browserShown ? (
               <ColumnDivider label={t('Browser width')} bounds={browserBounds(browserRoom)} sign={-1} width={browserWidth} onLive={setBrowserLive} onCommit={commitBrowser} />
-            ) : (artifactsOpen && selected.id) || workPanelUp || (filesOpen && chat.cwd) || (beside && besideFits) ? (
+            ) : (artifactsOpen && selected.id) || workPanelUp || (filesOpen && chat.cwd) || shownPane || (beside && besideFits) ? (
               <ColumnDivider label={t('Side panel width')} bounds={PANEL_COLUMN} sign={-1} width={panelWidth} onLive={setPanelLive} onCommit={commitPanel} />
             ) : null}
             {/* The Workbench and the side panels slide in and out (PanelMotion.tsx). */}
@@ -4365,6 +4379,8 @@ function Shell({
               />
             ) : browserShown && browserBot ? (
               <SharedBrowserPanel bot={browserBot} tabs={panelTabBar} onClose={() => showBrowser(false)} />
+            ) : shownPane ? (
+              <PluginPanePanel key={shownPane.key} pane={shownPane} tabs={panelTabBar} onClose={() => setPaneOpen(null)} />
             ) : beside && besideFits ? (
               <BesideChatPane
                 key={beside.id}
@@ -4870,7 +4886,7 @@ function Settings({
   const pluginRequest = useValue($pluginSettingsRequest)
   useEffect(() => {
     if (!pluginRequest) return
-    const asked = takePluginSettingsRequest(pluginSettingsPages($contributions.get()))
+    const asked = takePluginSettingsRequest(pluginEntries)
     if (asked) setPluginPage(asked)
   }, [pluginRequest])
   const pluginEntry = pluginPage ? (pluginEntries.find(each => each.key === pluginPage.key) ?? null) : null

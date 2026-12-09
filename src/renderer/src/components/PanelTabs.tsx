@@ -14,23 +14,25 @@ export function workCount(snapshot: WorkSnapshot | null | undefined): { tone: 'n
   return null
 }
 
-export function panelTabTitle(tab: PanelTab): string {
+export function panelTabTitle(tab: PanelTab, paneTitles?: Readonly<Record<string, string>>): string {
+  if (tab.startsWith('pane:')) return paneTitles?.[tab] ?? tab.slice(5)
   return tab === 'work' ? t('Work') : tab === 'chat' ? t('In This Chat') : tab === 'files' ? t('Files') : t('Browser')
 }
 
 /**
  * The tabs atop the side panel (Eric, 2026-11-20, option C, softer): the
  * bot's Work, In This Chat and the chat's Files, where the chat has them,
- * and the bot's Browser (Eric, 2026-11-29).
+ * and the bot's Browser (Eric, 2026-11-29), then a Hermes Desktop plugin's
+ * panes, named by `paneTitles`.
  * The header keeps one button that shows or hides the panel.
  */
-export function PanelTabs({ tabs, shown, onPick, work }: { tabs: PanelTab[]; shown: PanelTab; onPick: (tab: PanelTab) => void; work?: WorkSnapshot | null }) {
+export function PanelTabs({ tabs, shown, onPick, work, paneTitles }: { tabs: PanelTab[]; shown: PanelTab; onPick: (tab: PanelTab) => void; work?: WorkSnapshot | null; paneTitles?: Readonly<Record<string, string>> }) {
   const count = workCount(work)
   return (
     <div className="panel-tabs" role="tablist" aria-label={t('Side panel')}>
       {tabs.map(tab => (
         <button key={tab} className={`panel-tab${tab === shown ? ' on' : ''}`} role="tab" aria-selected={tab === shown} onClick={() => onPick(tab)}>
-          {panelTabTitle(tab)}
+          {panelTabTitle(tab, paneTitles)}
           {tab === 'work' && count ? (
             <span className={`panel-tab-count ${count.tone}`} aria-label={count.label}>
               {count.count}

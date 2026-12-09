@@ -7,6 +7,7 @@ import {
   APPEARANCE_AREAS,
   KEYBINDS_AREA,
   PALETTE_AREA,
+  PANES_AREA,
   ROUTES_AREA,
   SIDEBAR_NAV_AREA,
   STATUSBAR_AREAS,
@@ -45,6 +46,26 @@ const TIDES = [
   ['16:40', 'Low', '0.6 m'],
   ['22:58', 'High', '2.9 m']
 ]
+
+function TideLog() {
+  // The pane's own id is `<plugin id>:<the id it registered>`.
+  const shown = useValue(host.paneVisibility('tide-table:log'))
+  const [notes, setNotes] = useState(0)
+  return jsxs('div', {
+    'data-tide-log': '',
+    className: 'flex flex-col gap-3 p-4',
+    children: [
+      jsx('h2', { className: 'text-lg font-semibold', children: 'Tide log' }),
+      jsx('p', { className: 'text-sm text-muted-foreground', children: shown ? 'On screen beside the chat.' : 'Not on screen.' }),
+      jsx('ul', {
+        className: 'flex flex-col gap-1 text-sm',
+        children: TIDES.map(([time, kind, height]) => jsxs('li', { className: 'flex justify-between', children: [jsx('span', { children: `${time} ${kind}` }), jsx('span', { className: 'text-muted-foreground', children: height })] }, time))
+      }),
+      jsx(Button, { size: 'sm', variant: 'outline', onClick: () => setNotes(n => n + 1), children: 'Add a note' }),
+      jsxs('p', { className: 'text-xs text-muted-foreground', children: ['Notes: ', notes] })
+    ]
+  })
+}
 
 function TidePage() {
   const profile = useValue(host.state.profile)
@@ -176,6 +197,8 @@ export default {
           ]
         }
       },
+      // A pane: Hermes Desktop tiles it on the right; Conduit shows it as a tab of the side panel beside a chat.
+      { id: 'log', area: PANES_AREA, title: 'Tide log', data: { placement: 'right', width: '260px' }, render: () => jsx(TideLog, {}) },
       { id: 'open', area: PALETTE_AREA, data: { id: 'tide-table.open', label: 'Open Tide Table', action: 'tide-table.jump', keywords: ['tide'], run: () => host.navigate('/tide-table') } },
       { id: 'jump', area: KEYBINDS_AREA, data: { id: 'tide-table.jump', label: 'Open Tide Table', category: 'Tide Table', defaults: ['mod+alt+t'], run: () => host.navigate('/tide-table') } }
     ])

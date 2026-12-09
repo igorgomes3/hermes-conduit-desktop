@@ -5,15 +5,19 @@
  * a chat's own window share it; each write reads the store again first, so two windows' picks only
  * race if made in the same instant, and the later one wins.
  */
-/** The side panel's tabs: the bot's Work, In This Chat, the chat's Files and the bot's browser. */
-export type PanelTab = 'work' | 'chat' | 'files' | 'browser'
+/**
+ * The side panel's tabs: the bot's Work, In This Chat, the chat's Files and the bot's browser, then a Hermes Desktop
+ * plugin's panes (`pane:<its key>`, plugins/panes.ts).
+ */
+type OwnTab = 'work' | 'chat' | 'files' | 'browser'
+export type PanelTab = OwnTab | `pane:${string}`
 
 const KEY = 'conduit.panelTabByBot'
 /** Bots kept, the most recently picked last; older ones are forgotten past this. */
 const MOST = 200
-const TABS = ['work', 'chat', 'files', 'browser'] as const satisfies readonly PanelTab[]
+const TABS = ['work', 'chat', 'files', 'browser'] as const satisfies readonly OwnTab[]
 // Every tab is listed: a tab missing here would read as never set.
-type Unlisted = Exclude<PanelTab, (typeof TABS)[number]>
+type Unlisted = Exclude<OwnTab, (typeof TABS)[number]>
 const everyTabListed: [Unlisted] extends [never] ? true : never = true
 void everyTabListed
 
@@ -38,7 +42,8 @@ export function readBotPanelTab(key: string | null): PanelTab | null | undefined
   if (!key) return undefined
   const value = readAll()[key]
   if (value === 'closed') return null
-  return (TABS as readonly string[]).includes(value as string) ? (value as PanelTab) : undefined
+  // A plugin's pane is kept by its key; one whose plugin is gone or off shows nothing, as a tab the chat lacks does.
+  return (TABS as readonly string[]).includes(value as string) || (typeof value === 'string' && value.startsWith('pane:') && value.length > 5) ? (value as PanelTab) : undefined
 }
 
 export function writeBotPanelTab(key: string | null, tab: PanelTab | null): void {

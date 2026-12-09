@@ -12,11 +12,16 @@ import { t } from '@shared/i18n'
 import { $contributions, routeFor } from '../plugins/contributions'
 import { barBadge, barItems, barStep, type BarItem, type BarMenuLine } from '../plugins/barItems'
 import { host, useValue } from '../plugins/sdk'
-import { pluginSettingsTarget } from '../plugins/settingsPages'
+import { entryFor, pluginSettingsPages, pluginSettingsTarget } from '../plugins/settingsPages'
 import { PluginBoundary, PluginPiece } from './PluginPiece'
 
 /** Whether `host.navigate` has somewhere to take this path: a plugin's page, or a plugin's settings page. */
-const goes = (to: string): boolean => !!routeFor($contributions.get(), to) || !!pluginSettingsTarget(to)
+const goes = (to: string): boolean => {
+  if (routeFor($contributions.get(), to)) return true
+  const settings = pluginSettingsTarget(to)
+  // A link to the settings page of a plugin that has none goes nowhere either.
+  return !!settings && (!settings.plugin || !!entryFor(pluginSettingsPages($contributions.get()), settings))
+}
 const stepOf = (target: BarItem | BarMenuLine) => barStep(target, goes)
 
 function take(target: BarItem | BarMenuLine, shiftKey: boolean): void {
@@ -121,7 +126,7 @@ export function PluginBarButton() {
   useEffect(() => {
     if (!open) return
     // A plugin's own menu or dialog opens outside the list; a press or a key there is its own, not the list's.
-    const inOverlay = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-radix-popper-content-wrapper], [role="dialog"]')
+    const inOverlay = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-radix-popper-content-wrapper], [role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]')
     const away = (event: PointerEvent) => {
       const target = event.target as Node
       if (list.current?.contains(target) || button.current?.contains(target) || inOverlay(target)) return

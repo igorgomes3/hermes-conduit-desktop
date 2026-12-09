@@ -349,3 +349,18 @@
   line-height: 18px;
   text-align: center;
 }
+
+/* A plugin's pane, as a tab of the side panel (PluginPanePanel.tsx). */
+.plugin-pane-mark {
+  color: var(--text-3);
+}
+
+.plugin-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.plugin-pane-body > .hp-piece {
+  min-height: 100%;
+}

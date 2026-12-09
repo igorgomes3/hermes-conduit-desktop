@@ -221,6 +221,25 @@ await check('its command is in Keyboard Shortcuts and its shortcut opens its pag
   await page.keyboard.press('Control+Alt+t')
   await see('Listening for the harbor gauge')
 })
+await check("its pane is a tab of the side panel beside a chat", async () => {
+  await rail('Chats')
+  const panel = page.locator('[data-plugin-pane="tide-table:log"]')
+  if (!(await panel.count())) {
+    await page.getByRole('button', { name: 'Show side panel' }).first().click()
+    await page.getByRole('tab', { name: 'Tide log' }).click()
+  }
+  await panel.locator('[data-tide-log]').waitFor()
+  // `host.paneVisibility` says so to the plugin, and its Tailwind classes took in the panel.
+  await see('On screen beside the chat.')
+  const size = await panel.getByRole('heading', { name: 'Tide log' }).evaluate(el => getComputedStyle(el).fontSize)
+  if (size !== '18px') throw new Error(`the pane's title is ${size}, so its Tailwind classes did not style it`)
+  await panel.getByRole('button', { name: 'Add a note' }).click()
+  await see('Notes: 1')
+  // Another tab takes its place, and Close hides the panel.
+  await page.getByRole('tab', { name: 'Tide log' }).click()
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await panel.waitFor({ state: 'detached' })
+})
 
 await browser.close()
 server.close()

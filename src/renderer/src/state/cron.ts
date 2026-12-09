@@ -719,15 +719,41 @@ export function parseDeliveryTargets(raw: unknown): DeliveryTarget[] {
   })
 }
 
-/** The picker's choices: what Hermes lists, with the job's current target kept when it isn't listed. */
-export function deliveryChoices(targets: DeliveryTarget[], current: string): DeliveryTarget[] {
-  const listed = targets.length ? targets : [{ id: 'local', name: 'local', homeTargetSet: true }]
+/** Hermes' `inbox` target (Hermes 1.0): a run's own session filed into the profile's Inbox. */
+export const INBOX_TARGET = 'inbox'
+
+/** Whether a Hermes files runs into the Inbox on `deliver: inbox`: its version is 1.0.0 or later. */
+export const supportsInboxDelivery = (version: string | undefined): boolean => supportsAdvancedRun(version, '1.0.0')
+
+/**
+ * The targets with the Inbox after `local`, on a Hermes that has the Inbox: its
+ * `/api/cron/delivery-targets` lists platforms and Bot Chats only, though `deliver: inbox` is a
+ * target like them.
+ */
+export function withInboxTarget(targets: DeliveryTarget[], available: boolean): DeliveryTarget[] {
+  if (!available || targets.some(target => target.id === INBOX_TARGET)) return targets
+  const after = targets.findIndex(target => target.id === 'local') + 1
+  return [...targets.slice(0, after), { id: INBOX_TARGET, name: INBOX_TARGET, homeTargetSet: true }, ...targets.slice(after)]
+}
+
+/**
+ * The picker's choices: what Hermes lists, with the job's current target kept when it isn't listed.
+ * A script-only job isn't offered the Inbox: it writes no run session for Hermes to file, so every
+ * run's delivery would fail.
+ */
+export function deliveryChoices(targets: DeliveryTarget[], current: string, runsAgent = true): DeliveryTarget[] {
+  const all = targets.length ? targets : [{ id: 'local', name: 'local', homeTargetSet: true }]
+  const listed = runsAgent ? all : all.filter(target => target.id !== INBOX_TARGET || target.id === current)
   if (!current || listed.some(target => target.id === current)) return listed
   return [...listed, { id: current, name: current, homeTargetSet: true }]
 }
 
+/** A job's `deliver` once it runs a script only: the Inbox can't take it, so it's saved only. */
+export const deliverFor = (deliver: string, runsAgent: boolean): string => (!runsAgent && deliver === INBOX_TARGET ? 'local' : deliver)
+
 export function deliveryTitle(id: string, name?: string): string {
   if (id === 'local') return t('Save only')
   if (id === 'origin') return t('Home channel')
+  if (id === INBOX_TARGET) return t('Inbox')
   return name && name !== id ? name : id.charAt(0).toUpperCase() + id.slice(1)
 }

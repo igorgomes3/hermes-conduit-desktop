@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dashboardHttp } from '../gateway'
 import { t } from '../../../shared/i18n'
-import { cronPath, healthVersion, parseDeliveryTargets, parseJob, parseJobs, parseRuns, supportsAdvancedRun, type CronJob, type CronRun, type DeliveryTarget } from './cron'
+import { cronPath, healthVersion, parseDeliveryTargets, parseJob, parseJobs, parseRuns, supportsAdvancedRun, supportsInboxDelivery, withInboxTarget, type CronJob, type CronRun, type DeliveryTarget } from './cron'
 import { parseSkills } from './capabilities'
 
 export type CronAction = 'pause' | 'resume' | 'trigger'
@@ -199,11 +199,13 @@ export function useCron(sources: readonly CronSource[], connected: boolean) {
   )
 
   const deliveryTargets = useCallback(async (owner: string | undefined, host: string | null = null): Promise<DeliveryTarget[]> => {
-    try {
-      return parseDeliveryTargets(await dashboardHttp(host)('GET', cronPath('/api/cron/delivery-targets', owner)))
-    } catch {
-      return []
-    }
+    const http = dashboardHttp(host)
+    // Hermes 1.0 files a run into the Inbox on `deliver: inbox` without listing it; an unreadable version leaves it out.
+    const [targets, inbox] = await Promise.all([
+      http('GET', cronPath('/api/cron/delivery-targets', owner)).then(parseDeliveryTargets, () => null),
+      http('GET', '/api/health').then(raw => supportsInboxDelivery(healthVersion(raw)), () => false)
+    ])
+    return targets ? withInboxTarget(targets, inbox) : []
   }, [])
 
   /** The profile's installed skills by name, for the editor's picker; null when the read fails, so it isn't read as none. */

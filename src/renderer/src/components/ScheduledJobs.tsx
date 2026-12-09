@@ -9,6 +9,7 @@ import {
   canSave,
   createBody,
   createFollowUpUpdates,
+  deliverFor,
   deliveryChoices,
   deliveryTitle,
   displayName,
@@ -617,7 +618,7 @@ export function JobEditor({
   const schedule = draft.schedule
   const setSchedule = (patch: Partial<JobDraft['schedule']>) => setDraft(d => ({ ...d, schedule: { ...d.schedule, ...patch } }))
   const preview = previewSchedule(schedule)
-  const choices = deliveryChoices(targets, draft.deliver)
+  const choices = deliveryChoices(targets, draft.deliver, draft.runsAgent)
   const target = choices.find(c => c.id === draft.deliver)
   const time = `${String(schedule.hour).padStart(2, '0')}:${String(schedule.minute).padStart(2, '0')}`
   const days = new Set(schedule.days)
@@ -789,7 +790,7 @@ export function JobEditor({
         <div className="job-advanced-body">
           <label className="field">
             {t('Run')}
-            <Select value={draft.runsAgent ? 'agent' : 'script'} onChange={picked => setDraft(d => ({ ...d, runsAgent: picked === 'agent' }))}>
+            <Select value={draft.runsAgent ? 'agent' : 'script'} onChange={picked => setDraft(d => ({ ...d, runsAgent: picked === 'agent', deliver: deliverFor(d.deliver, picked === 'agent') }))}>
               <option value="agent">{t('Agent with a pre-run script')}</option>
               <option value="script">{t('Script only')}</option>
             </Select>

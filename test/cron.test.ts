@@ -6,7 +6,9 @@ import {
   modelSummary,
   pinsModel,
   cronPath,
+  deliverFor,
   deliveryChoices,
+  deliveryTitle,
   describeExpression,
   describeInterval,
   healthVersion,
@@ -19,6 +21,8 @@ import {
   parseRuns,
   scheduleDraftFrom,
   scheduleString,
+  supportsInboxDelivery,
+  withInboxTarget,
   scheduleText,
   statusLabel,
   supportsAdvancedRun,
@@ -267,5 +271,33 @@ describe('the scheduled-job editor', () => {
     const targets = [{ id: 'local', name: 'Local', homeTargetSet: true }]
     expect(deliveryChoices(targets, 'origin').map(c => c.id)).toEqual(['local', 'origin'])
     expect(deliveryChoices([], 'local').map(c => c.id)).toEqual(['local'])
+  })
+
+  it('offers the Inbox after Save only on a Hermes that has it', () => {
+    const targets = [
+      { id: 'local', name: 'Local', homeTargetSet: true },
+      { id: 'telegram', name: 'Telegram', homeTargetSet: true }
+    ]
+    expect(withInboxTarget(targets, true).map(c => c.id)).toEqual(['local', 'inbox', 'telegram'])
+    expect(withInboxTarget(targets, false)).toBe(targets)
+    // A Hermes that lists it itself keeps its own row, once.
+    const listed = [...targets, { id: 'inbox', name: 'Inbox', homeTargetSet: true }]
+    expect(withInboxTarget(listed, true)).toBe(listed)
+    expect(deliveryTitle('inbox', 'inbox')).toBe('Inbox')
+    expect(supportsInboxDelivery('1.0.0')).toBe(true)
+    expect(supportsInboxDelivery('1.2.0-canary')).toBe(true)
+    expect(supportsInboxDelivery('0.23.6')).toBe(false)
+    expect(supportsInboxDelivery(undefined)).toBe(false)
+  })
+
+  it('doesn’t offer the Inbox to a script-only job, which writes no run to file', () => {
+    const targets = withInboxTarget([{ id: 'local', name: 'Local', homeTargetSet: true }], true)
+    expect(deliveryChoices(targets, 'local', false).map(c => c.id)).toEqual(['local'])
+    expect(deliveryChoices(targets, 'local').map(c => c.id)).toEqual(['local', 'inbox'])
+    // A job Hermes already holds that way still shows what it has.
+    expect(deliveryChoices(targets, 'inbox', false).map(c => c.id)).toEqual(['local', 'inbox'])
+    expect(deliverFor('inbox', false)).toBe('local')
+    expect(deliverFor('inbox', true)).toBe('inbox')
+    expect(deliverFor('telegram', false)).toBe('telegram')
   })
 })

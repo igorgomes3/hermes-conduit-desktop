@@ -173,7 +173,9 @@ export const foundPageDetail = (row: PageRow): string => (row.store.label ? `${t
 
 // --- A page's address ---------------------------------------------------------------
 
-type Loaded = { url: string; version: number | null } | { gone: true } | { failed: string }
+type PageFound = { url: string } | { gone: true } | { failed: string }
+/** What a page's read found, and the page (`page`) it found it for: a card handed another page never reads this as its own. */
+type Loaded = PageFound & { page: string }
 
 /**
  * A version's HTML read from its store and handed to the page scheme with
@@ -181,7 +183,8 @@ type Loaded = { url: string; version: number | null } | { gone: true } | { faile
  */
 function usePageAddress(store: PageStore, id: string, version: number | null, reads: number): Loaded | undefined {
   const [loaded, setLoaded] = useState<Loaded | undefined>(undefined)
-  const key = `${storeKey(store)}\u0000${id}\u0000${version ?? ''}\u0000${reads}`
+  const page = `${storeKey(store)}\u0000${id}\u0000${version ?? ''}`
+  const key = `${page}\u0000${reads}`
   useEffect(() => {
     let live = true
     setLoaded(undefined)
@@ -193,11 +196,11 @@ function usePageAddress(store: PageStore, id: string, version: number | null, re
         if (!live) return
         const url = await window.conduit.pageUrl(html, true)
         if (!live) return
-        setLoaded(url ? { url, version } : { failed: t('This page is too large to show here.') })
+        setLoaded(url ? { page, url } : { page, failed: t('This page is too large to show here.') })
       } catch (error) {
         if (!live) return
         const status = code(error)
-        setLoaded(status === 404 || status === 410 ? { gone: true } : { failed: error instanceof Error ? error.message : String(error) })
+        setLoaded({ page, ...(status === 404 || status === 410 ? { gone: true as const } : { failed: error instanceof Error ? error.message : String(error) }) })
       }
     })()
     return () => {
@@ -358,6 +361,23 @@ function LivePageUnavailable({ reason }: { reason: 'gone' | 'unserved' }) {
   )
 }
 
+/** A page the card couldn't read and has no frame left to keep: what failed, and Try Again. */
+function LivePageFailed({ name, message, onRetry }: { name: string; message: string; onRetry: () => void }) {
+  return (
+    <div className="page-preview live-page-unavailable">
+      <div className="page-preview-head">
+        <span className="page-preview-name">{name}</span>
+      </div>
+      <div className="meta">
+        <p>{message}</p>
+        <button className="btn" onClick={onRetry}>
+          {t('Try Again')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /**
  * A Live Page in a reply (`::page{id="…"}`), drawn as a `::preview` page is:
  * read from the chat's own profile and given its storage. A reply that names a
@@ -371,14 +391,15 @@ export function LivePageCard({ page }: { page: PageDirective }) {
   // the one this card had may be gone by then, and the page may have been published again meanwhile.
   const [reads, setReads] = useState(0)
   const loaded = usePageAddress(store, page.id, page.version, reads)
-  const lastUrl = useRef<string | undefined>(undefined)
-  // Another profile's page, or another page: the frame kept for the last one isn't this one's.
-  useEffect(() => {
-    lastUrl.current = undefined
-  }, [store, page.id])
-  useEffect(() => {
-    if (loaded && 'url' in loaded) lastUrl.current = loaded.url
-  }, [loaded])
+  const pageKey = `${storeKey(store)}\u0000${page.id}\u0000${page.version ?? ''}`
+  const mine = loaded && loaded.page === pageKey ? loaded : undefined
+  // The frame the card drew last for this page, kept for a read again that failed (the host didn't answer for a
+  // moment) and cleared when another page or store arrives.
+  const lastUrl = useRef<{ page: string; url: string } | null>(null)
+  // An address the main process no longer serves: it keeps the newest 40, so a long session can drop this one, and
+  // the card says what failed rather than draw its Not found frame with no reason and no Try Again.
+  const [unserved, setUnserved] = useState<string | null>(null)
+  const kept = lastUrl.current?.page === pageKey && lastUrl.current.url !== unserved ? lastUrl.current.url : undefined
   // Its full screen view shares the data: back from there, the card's frame loads again and shows what was saved.
   const data = usePageData(store, page.id)
   const storage = usePageStorage(data, page.version !== null)
@@ -392,25 +413,29 @@ export function LivePageCard({ page }: { page: PageDirective }) {
       live = false
     }
   }, [store, page.id])
+  useEffect(() => {
+    if (!mine) return
+    if ('url' in mine) {
+      lastUrl.current = { page: pageKey, url: mine.url }
+      if (unserved) setUnserved(null)
+      return
+    }
+    if (!('failed' in mine) || !kept) return
+    let live = true
+    void window.conduit
+      .pageServed(kept)
+      .catch(() => true)
+      .then(served => live && !served && setUnserved(kept))
+    return () => {
+      live = false
+    }
+  }, [mine, kept, pageKey, unserved])
   if (here.served === false) return <LivePageUnavailable reason="unserved" />
-  if (loaded && 'gone' in loaded) return <LivePageUnavailable reason="gone" />
+  if (mine && 'gone' in mine) return <LivePageUnavailable reason="gone" />
   const name = title ?? t('Live Page')
-  // A read again that failed (the host didn't answer for a moment) keeps the frame the card had.
-  const url = loaded && 'url' in loaded ? loaded.url : loaded && 'failed' in loaded ? lastUrl.current : undefined
-  // A first read that failed has no frame to keep: the card says why and reads again on Try Again.
-  if (loaded && 'failed' in loaded && !url) {
-    return (
-      <div className="page-preview live-page-unavailable">
-        <div className="page-preview-head">
-          <span className="page-preview-name">{name}</span>
-        </div>
-        <div className="meta">{loaded.failed}</div>
-        <button className="btn" onClick={() => setReads(count => count + 1)}>
-          {t('Try Again')}
-        </button>
-      </div>
-    )
-  }
+  const failed = mine && 'failed' in mine ? mine.failed : null
+  if (failed && !kept) return <LivePageFailed name={name} message={failed} onRetry={() => setReads(count => count + 1)} />
+  const url = mine && 'url' in mine ? mine.url : failed ? kept : undefined
   return (
     <PageCard
       url={url}

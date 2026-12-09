@@ -16,7 +16,8 @@ import {
   withoutScheduling
 } from '../src/renderer/src/state/geminiLive'
 import { MAX_SCREEN_CARD_CHARACTERS, joinSpoken, recallAnswer, screenCard, withCard, type ScreenCard } from '../src/renderer/src/state/liveCall'
-import { TOOL_RUN } from '../src/renderer/src/state/gptLive'
+import { ACKNOWLEDGEMENT, FIRST_PERSON, TOOL_RUN, briefing as gptBriefing } from '../src/renderer/src/state/gptLive'
+import { DELEGATED_ASK_FIRST_RULE } from '../src/renderer/src/state/askFirst'
 import { instructions as grokInstructions } from '../src/renderer/src/state/grokLive'
 import { callBrowserBlock } from '../src/renderer/src/state/callBrowser'
 
@@ -201,6 +202,26 @@ describe('Gemini Live thinking', () => {
     expect(response).toEqual({ id: 'c1', name: 'recall_memory', response: { result: 'x' } })
     const turn = textTurn('hi')
     expect(withoutScheduling(turn)).toBe(turn)
+  })
+})
+
+describe('one assistant', () => {
+  // hermes-conduit issue 4198: the voice says "I", and names Hermes only when asked, in every live mode.
+  it('speaks of the work in the first person in every live mode', () => {
+    expect(ACKNOWLEDGEMENT).toContain(FIRST_PERSON)
+    expect(FIRST_PERSON).toContain('you and Hermes are one assistant')
+    const modes = [
+      ...(['google', 'hermes', 'none'] as const).map(search => instructions({ search })),
+      grokInstructions({}),
+      gptBriefing()
+    ]
+    for (const text of modes) {
+      expect(text.split(FIRST_PERSON)).toHaveLength(2)
+      expect(text).not.toContain('say Hermes is on it')
+      expect(text).not.toContain('what Hermes found or did')
+      expect(text).not.toContain("what you'll send to Hermes")
+    }
+    expect(DELEGATED_ASK_FIRST_RULE).toContain("what you'll do and ask whether to go ahead")
   })
 })
 

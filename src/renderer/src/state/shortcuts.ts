@@ -103,6 +103,8 @@ export function sectionTitle(section: GoTo): string {
       return t('Artifacts')
     case 'inbox':
       return t('Inbox')
+    case 'pages':
+      return t('Live Pages')
     default:
       return t('Needs you')
   }

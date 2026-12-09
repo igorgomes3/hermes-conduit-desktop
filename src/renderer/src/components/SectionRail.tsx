@@ -28,6 +28,8 @@ export interface SectionRailProps {
   pulseUnseen: number
   inboxUnread?: number
   inboxAvailable?: boolean
+  /** Whether a dashboard in reach keeps Live Pages; the section stands in the rail only then. */
+  pagesAvailable?: boolean
   needsCount: number
   onSelect: (section: RailSection) => void
   onSettings: () => void
@@ -61,6 +63,7 @@ export function SectionRail({
   pulseUnseen,
   inboxUnread = 0,
   inboxAvailable = true,
+  pagesAvailable = true,
   needsCount,
   onSelect,
   onSettings,
@@ -70,8 +73,9 @@ export function SectionRail({
   faces
 }: SectionRailProps) {
   const mac = window.conduit.platform === 'darwin'
-  const pinned = pinnedSections(layout).filter(section => inboxAvailable || section !== 'inbox')
-  const shown = shownRailSections(layout, activeSection).filter(section => inboxAvailable || section !== 'inbox' || activeSection === 'inbox')
+  const offered = (section: RailSection) => (section === 'inbox' ? inboxAvailable : section === 'pages' ? pagesAvailable : true)
+  const pinned = pinnedSections(layout).filter(offered)
+  const shown = shownRailSections(layout, activeSection).filter(section => offered(section) || activeSection === section)
 
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null)

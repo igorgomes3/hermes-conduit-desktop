@@ -1964,7 +1964,7 @@ function registerIpc(): void {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     }
   })
-  ipcMain.handle(IPC.pageUrl, (_event, html: unknown) => pageUrl(html))
+  ipcMain.handle(IPC.pageUrl, (_event, html: unknown, storage: unknown) => pageUrl(html, storage))
   ipcMain.handle(IPC.hostPageKey, () => (shownHost ? hostPageKey(shownHost) : null))
   ipcMain.handle(IPC.pageServed, (_event, url: unknown) => pageServed(url))
   // From the window that asks: a call's screenshot steps the main window aside, Quick ask's steps itself aside.
@@ -2136,6 +2136,8 @@ function railSectionLabel(section: RailSection): string {
       return t('Artifacts')
     case 'inbox':
       return t('Inbox')
+    case 'pages':
+      return t('Live Pages')
     default:
       return t('Needs you')
   }

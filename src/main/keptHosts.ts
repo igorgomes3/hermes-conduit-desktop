@@ -39,10 +39,11 @@ export function keptRpcWritable(method: string, params: Record<string, unknown>)
  * What another dashboard takes besides reads: its scheduled jobs and its task board, which Tasks
  * shows and changes in place, with no switch (Eric, 2026-11-22: Scheduled's faces and Board's
  * dropdown reach every combined dashboard), its Conduit plugin's update, which Settings >
- * Conduit plugin starts there (Eric, 2026-11-28), and a chat's pin flag or synced pinned order
- * (`keptPinWritable`, issue 1427).
+ * Conduit plugin starts there (Eric, 2026-11-28), its Live Pages, which the Live Pages list deletes
+ * and whose own data a page opened from it saves (Eric, 2026-12-08: the list reaches every combined
+ * dashboard), and a chat's pin flag or synced pinned order (`keptPinWritable`, issue 1427).
  */
-export const KEPT_WRITE_PATHS: readonly string[] = ['/api/cron/jobs', '/api/plugins/kanban/', '/api/plugins/conduit_push/self/update']
+export const KEPT_WRITE_PATHS: readonly string[] = ['/api/cron/jobs', '/api/plugins/kanban/', '/api/plugins/conduit_push/self/update', '/api/plugins/conduit_push/pages/']
 const KEPT_WRITE_METHODS: readonly string[] = ['POST', 'PUT', 'PATCH', 'DELETE']
 const KEPT_PIN_SESSION_KEYS = new Set(['pinned', 'profile', 'request_id', 'expected_revision', 'expected_generation'])
 const KEPT_PIN_PREFS_KEYS = new Set(['installation_id', 'device', 'changes'])

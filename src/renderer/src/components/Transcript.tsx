@@ -33,6 +33,7 @@ import { sentTime } from '../state/sentTime'
 import { replySelection } from '../state/replySelection'
 import { blockquote, copyableReply, excerpt, parseReplyEnvelope, sameQuotedText, type QuoteRequest } from '../state/quote'
 import { BoardFollowUps, BoardView } from './BoardView'
+import { LivePageCard } from './LivePages'
 import { placeBoards, sameBoards, withCurrentLiveCards, type PlacedBoard } from '../state/boards'
 import { DEFAULT_DISPLAY, type ChatDisplay } from '../state/display'
 import { liveDoing, orbForDoing, orbForTool, toolItemTitle } from '../state/liveDoing'
@@ -569,6 +570,8 @@ export const Reply = memo(function Reply({
           <PlacedBoardView key={block.id} board={boards?.find(board => board.id === block.id)} />
         ) : block.kind === 'preview' ? (
           <PagePreview key={i} path={block.path} name={baseName(block.path)} fallback={<FileCard path={block.path} />} />
+        ) : block.kind === 'livePage' ? (
+          <LivePageCard key={`${i}:${block.id}:${block.version ?? ''}`} page={block} />
         ) : block.kind === 'page' ? (
           <ReplyPage key={i} html={block.html} ready={block.complete || !streaming} />
         ) : block.kind === 'pictures' ? (

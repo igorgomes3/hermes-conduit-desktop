@@ -48,7 +48,9 @@ const pageTitle = (page: LaunchPage) =>
           ? t('Pulse')
           : page === 'inbox'
             ? t('Inbox')
-            : t('Artifacts')
+            : page === 'pages'
+              ? t('Live Pages')
+              : t('Artifacts')
 
 const THEMES: ThemeChoice[] = ['dark', 'light', 'system']
 const themeTitle = (theme: ThemeChoice) => (theme === 'dark' ? t('Dark') : theme === 'light' ? t('Light') : t('System'))

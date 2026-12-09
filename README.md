@@ -31,6 +31,15 @@ Settings > Notifications > App icon badge picks. Settings > Windows & startup > 
 computer, with no window (the Microsoft Store's copy is turned on in Windows'
 Startup apps). It speaks the iPhone app's thirteen languages.
 
+**Live Pages** are pages your bot publishes and keeps updating (a tracker, a
+checklist, a calculator, a dashboard of whatever you follow), with the
+plugin's `conduit_page_publish` tool: ask for one and it shows in the reply,
+and in the Live Pages section of the rail, which lists the pages of every
+profile, bot and combined dashboard. A page keeps what you enter in it on
+your Hermes host, so it's the same on your phone; each publish is a version
+you can go back and look at. The section appears once a Hermes in reach has
+plugin 0.244 or later, and unpins like any other.
+
 Settings > Browser & this computer > Control from Hermes lets bots you pick drive this computer
 (see the screen, click and type) from wherever their Hermes runs, through
 the plugin's `conduit_user_computer` tool. It's off until you turn it on,

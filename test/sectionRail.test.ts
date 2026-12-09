@@ -63,7 +63,9 @@ describe('SectionRail context menu and customization', () => {
       'Pulse ⌘4',
       'Artifacts ⌘5',
       'Inbox ⌘6',
-      'Needs you ⌘7'
+      'Needs you ⌘7',
+      // The eighth section has no number: ⌘1–⌘7 stay where they were.
+      'Live Pages null'
     ])
 
     const trigger = nav.querySelector<HTMLButtonElement>('[title="Chats"]')!
@@ -99,6 +101,7 @@ describe('SectionRail context menu and customization', () => {
       ['Artifacts', 'true', false],
       ['Inbox', 'true', false],
       ['Needs you', 'true', false],
+      ['Live Pages', 'true', false],
       ['Settings', 'true', true]
     ])
     expect(menu.textContent).not.toContain('Reset Sections')
@@ -109,7 +112,7 @@ describe('SectionRail context menu and customization', () => {
       pulseItem.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     expect(onChangeLayout).toHaveBeenCalledTimes(1)
-    expect(pinnedSections(latest)).toEqual(['bots', 'chats', 'tasks', 'artifacts', 'inbox', 'needs'])
+    expect(pinnedSections(latest)).toEqual(['bots', 'chats', 'tasks', 'artifacts', 'inbox', 'needs', 'pages'])
 
     // Re-render with updated layout -> Pulse icon hidden, Inbox becomes ⌘5, Needs you becomes ⌘6.
     render(latest)
@@ -119,7 +122,8 @@ describe('SectionRail context menu and customization', () => {
       'Tasks ⌘3',
       'Artifacts ⌘4',
       'Inbox ⌘5',
-      'Needs you ⌘6'
+      'Needs you ⌘6',
+      'Live Pages ⌘7'
     ])
     // Each section and Settings draw their own sculpted glyph.
     expect([...host.querySelectorAll('.rail .railbtn svg')].map(svg => svg.getAttribute('data-glyph'))).toEqual([
@@ -129,6 +133,7 @@ describe('SectionRail context menu and customization', () => {
       'artifacts',
       'inbox',
       'needs',
+      'pages',
       'settings'
     ])
 
@@ -182,7 +187,7 @@ describe('SectionRail context menu and customization', () => {
     act(() => {
       moveUp.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    expect(latest.order).toEqual(['bots', 'chats', 'pulse', 'tasks', 'artifacts', 'needs', 'inbox'])
+    expect(latest.order).toEqual(['bots', 'chats', 'pulse', 'tasks', 'artifacts', 'needs', 'inbox', 'pages'])
     expect(host.querySelector('[role="menu"]')).toBeNull()
     act(() => {
       pulseBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 120 }))
@@ -193,7 +198,7 @@ describe('SectionRail context menu and customization', () => {
     act(() => {
       resetBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    expect(pinnedSections(latest)).toEqual(['bots', 'chats', 'tasks', 'pulse', 'artifacts', 'inbox', 'needs'])
+    expect(pinnedSections(latest)).toEqual(['bots', 'chats', 'tasks', 'pulse', 'artifacts', 'inbox', 'needs', 'pages'])
 
     act(() => root.unmount())
   })
@@ -230,7 +235,38 @@ describe('SectionRail context menu and customization', () => {
     buttons.forEach((button, at) => place(button, { left: 0, top: 10 + at * 54, width: 44, height: 44 }))
     // Chats (the second) dragged up over Bots (the first) takes its place.
     await drag(buttons[1]!, 22, 20)
-    expect(serializeRailLayout(latest)).toEqual(['chats', 'bots', 'tasks', 'pulse', 'artifacts', 'inbox', 'needs'])
+    expect(serializeRailLayout(latest)).toEqual(['chats', 'bots', 'tasks', 'pulse', 'artifacts', 'inbox', 'needs', 'pages'])
+    act(() => root.unmount())
+  })
+
+  it('shows Live Pages only once a dashboard in reach keeps pages, or while it is open', async () => {
+    const SectionRail = await loadComponent()
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    const titles = (pagesAvailable: boolean, active: RailSection) => {
+      act(() => {
+        root.render(
+          createElement(SectionRail as never, {
+            layout: parseRailLayout(undefined),
+            activeSection: active,
+            settingsSelected: false,
+            showSidebarButton: false,
+            onShowSidebar: () => {},
+            pulseUnseen: 0,
+            needsCount: 0,
+            pagesAvailable,
+            onSelect: () => {},
+            onSettings: () => {},
+            onChangeLayout: () => {}
+          } as never)
+        )
+      })
+      return [...host.querySelectorAll('.rail-sections .railbtn')].map(b => b.getAttribute('title'))
+    }
+    expect(titles(false, 'chats')).not.toContain('Live Pages')
+    expect(titles(true, 'chats')).toContain('Live Pages')
+    expect(titles(false, 'pages')).toContain('Live Pages')
     act(() => root.unmount())
   })
 })

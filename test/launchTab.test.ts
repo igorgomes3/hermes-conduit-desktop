@@ -39,19 +39,19 @@ describe('the page a launch opens on', () => {
 describe('Open on, chosen on this computer', () => {
   it('moves the page first and shows it, with no phone layout to start from', () => {
     const tabs = withFirstTab(undefined, 'chats')
-    expect(tabs).toEqual(['chats', 'bots', 'tasks', '-pulse', '-artifacts', '-inbox', 'settings'])
+    expect(tabs).toEqual(['chats', 'bots', 'tasks', '-pulse', '-artifacts', '-inbox', '-pages', 'settings'])
     expect(firstTab(tabs)).toBe('chats')
   })
 
   it('keeps the other tabs, hidden ones and unknown names where they were', () => {
     const tabs = withFirstTab(['bots', '-tasks', 'chats', 'future', '-pulse', 'settings', '-artifacts'], 'pulse')
-    expect(tabs).toEqual(['pulse', 'bots', '-tasks', 'chats', 'future', 'settings', '-artifacts', '-inbox'])
+    expect(tabs).toEqual(['pulse', 'bots', '-tasks', 'chats', 'future', 'settings', '-artifacts', '-inbox', '-pages'])
     expect(firstTab(tabs)).toBe('pulse')
   })
 
   it('hides the last shown tab past the five the phone shows, never Sessions or Settings', () => {
     const tabs = withFirstTab(['bots', 'chats', 'tasks', 'pulse', 'settings', '-artifacts'], 'artifacts')
-    expect(tabs).toEqual(['artifacts', 'bots', 'chats', 'tasks', '-pulse', '-inbox', 'settings'])
+    expect(tabs).toEqual(['artifacts', 'bots', 'chats', 'tasks', '-pulse', '-inbox', '-pages', 'settings'])
   })
 
   it('is read back for the next launch once kept', () => {

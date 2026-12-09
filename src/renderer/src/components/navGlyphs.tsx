@@ -11,7 +11,7 @@ import { useId, type ReactNode } from 'react'
  * Masks: white keeps, black cuts. Each glyph gets its own mask ids, so two
  * copies on screen never share (or fight over) a mask.
  */
-export type NavGlyphName = 'bots' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'needs' | 'settings'
+export type NavGlyphName = 'bots' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'pages' | 'needs' | 'settings'
 
 const W = { fill: '#fff' }
 const K = { fill: '#000' }
@@ -115,6 +115,20 @@ function glyph(name: NavGlyphName, mask: Mask): ReactNode {
           {mask(
             <>
               <path d="M3 13.2a1.8 1.8 0 011.8-1.8h3.4l1.3 2.2a2.8 2.8 0 005 0l1.3-2.2h3.4a1.8 1.8 0 011.8 1.8v5.4a2.8 2.8 0 01-2.8 2.8H5.8A2.8 2.8 0 013 18.6v-5.4z" {...W} />
+            </>
+          )}
+        </>
+      )
+    case 'pages':
+      // A window with its title bar: a page Hermes keeps.
+      return (
+        <>
+          {mask(
+            <>
+              <rect x={2.2} y={3.4} width={19.6} height={17.2} rx={4.2} {...W} />
+              <rect x={5.2} y={10.2} width={13.6} height={7.6} rx={2} {...K} />
+              <circle cx={6.2} cy={7} r={1.1} {...K} />
+              <circle cx={9.6} cy={7} r={1.1} {...K} />
             </>
           )}
         </>

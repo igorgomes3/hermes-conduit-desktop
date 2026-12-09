@@ -11,6 +11,7 @@ import { pictureHost, refused } from '../state/gatewayPictures'
 import { notePage, pageCacheKey, prunePages, rememberedPage, type PageCache } from '../state/pagePreviewCache'
 import { usePageTheme } from '../state/pageTheme'
 import { themedPageUrl } from '@shared/pageTheme'
+import type { PageStorage } from '../state/livePages'
 
 const PLACEHOLDER = 280
 const MIN_HEIGHT = 60
@@ -96,7 +97,8 @@ async function readPage(path: string, profile?: string): Promise<{ url: string |
  * for a view Escape closes, that Escape was pressed in it (the keys are the frame's once the page is clicked).
  * It's told Conduit's look, light or dark and its colors, as the phone tells it; `inline` (a page in a message)
  * draws on the message, with no background of its own unless the page sets one. A theme or accent change
- * draws it again.
+ * draws it again. `storage`: a Live Page's own data (LivePages), asked for by the `window.hermes.storage` its
+ * address was given; each call is answered to this frame alone.
  */
 export function PageFrame({
   url,
@@ -104,7 +106,8 @@ export function PageFrame({
   height,
   inline = false,
   onHeight,
-  onEscape
+  onEscape,
+  storage
 }: {
   url: string
   title: string
@@ -112,21 +115,33 @@ export function PageFrame({
   inline?: boolean
   onHeight?: (height: number) => void
   onEscape?: () => void
+  storage?: PageStorage
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const theme = usePageTheme()
   useEffect(() => {
-    if (!onHeight && !onEscape) return
+    if (!onHeight && !onEscape && !storage) return
     const listen = (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow) return
-      const data = event.data as { conduitPageHeight?: unknown; conduitPageEscape?: unknown } | null
+      const from = frame.current?.contentWindow
+      if (!from || event.source !== from) return
+      const data = event.data as { conduitPageHeight?: unknown; conduitPageEscape?: unknown; conduitPageStorage?: unknown } | null
       const reported = data?.conduitPageHeight
       if (typeof reported === 'number' && Number.isFinite(reported)) onHeight?.(reported)
       if (data?.conduitPageEscape === true) onEscape?.()
+      const call = data?.conduitPageStorage as { id?: unknown } | null | undefined
+      if (storage && call && typeof call === 'object' && typeof call.id === 'number') {
+        const id = call.id
+        // The page's origin is opaque (a sandboxed frame), so the answer is addressed to its window, not an origin.
+        void storage
+          .answer(call)
+          .then(answer => from.postMessage({ conduitPageStorageReply: { id, ...answer } }, '*'))
+          // The frame went while its call was answered: nobody is left to tell.
+          .catch(() => undefined)
+      }
     }
     window.addEventListener('message', listen)
     return () => window.removeEventListener('message', listen)
-  }, [onHeight, onEscape])
+  }, [onHeight, onEscape, storage])
   return (
     <iframe
       ref={frame}
@@ -199,7 +214,7 @@ export function ReplyPage({ html, ready }: { html: string; ready: boolean }) {
 }
 
 /** A page over the whole window, with its name, the buttons its caller gives it and Done; Escape closes it. */
-export function PageFull({ url, name, onClose, children }: { url: string; name: string; onClose: () => void; children?: ReactNode }) {
+export function PageFull({ url, name, onClose, children, storage, note }: { url: string | undefined; name: string; onClose: () => void; children?: ReactNode; storage?: PageStorage; note?: ReactNode }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !inSelectMenu(event)) {
@@ -221,14 +236,33 @@ export function PageFull({ url, name, onClose, children }: { url: string; name: 
             {t('Done')}
           </button>
         </div>
-        <PageFrame url={url} title={name} onEscape={onClose} />
+        {note}
+        {url ? <PageFrame url={url} title={name} onEscape={onClose} storage={storage} /> : note ? null : <div className="page-frame page-frame-loading" />}
       </div>
     </OverWindow>
   )
 }
 
-/** A page's card in a message: its name, Open full screen, and the page up to 900 px, the rest full screen. */
-function PageCard({ url, name, title, browser }: { url: string | undefined; name: string; title: string; browser?: () => void }) {
+/**
+ * A page's card in a message: its name, Open full screen, and the page up to 900 px, the rest full screen.
+ * `storage` and `full` are a Live Page's (LivePages): its own data in the card's frame, and its own full
+ * screen view (its versions, Reload and All Live Pages) in place of this one's.
+ */
+export function PageCard({
+  url,
+  name,
+  title,
+  browser,
+  storage,
+  full: fullView
+}: {
+  url: string | undefined
+  name: string
+  title: string
+  browser?: () => void
+  storage?: PageStorage
+  full?: (close: () => void) => ReactNode
+}) {
   const [height, setHeight] = useState(PLACEHOLDER)
   const [cut, setCut] = useState(false)
   const [full, setFull] = useState(false)
@@ -248,6 +282,7 @@ function PageCard({ url, name, title, browser }: { url: string | undefined; name
           title={name}
           height={height}
           inline
+          storage={storage}
           onHeight={reported => {
             setCut(reported > MAX_HEIGHT)
             setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(reported))))
@@ -257,7 +292,9 @@ function PageCard({ url, name, title, browser }: { url: string | undefined; name
         <div className="page-frame page-frame-loading" style={{ height }} />
       )}
       {cut ? <div className="meta page-preview-cut">{t('The page goes on. Open it full screen to see the rest.')}</div> : null}
-      {full && url ? (
+      {full && fullView ? (
+        fullView(close)
+      ) : full && url ? (
         <PageFull url={url} name={name} onClose={close}>
           {browser ? (
             <button className="secondary" onClick={browser}>

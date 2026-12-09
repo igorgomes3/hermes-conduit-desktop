@@ -485,7 +485,7 @@ export interface ConduitApi {
   liveOpen(path: string, query?: Record<string, string>): Promise<{ ok: true; id: string } | { ok: false; error: string }>
   /** A live call's socket opened with a single-use token the host mints at `path` (Gemini Live); the token stays in the main process. */
   /** A page Hermes drew, served on its own scheme for a sandboxed frame; null when it's too large. */
-  pageUrl(html: string): Promise<string | null>
+  pageUrl(html: string, storage?: boolean): Promise<string | null>
   /** The key a workbench Browser tab's host page names the dashboard on screen by (hostPageUrl); null while signed out. */
   hostPageKey(): Promise<string | null>
   /** Whether the main process still serves a page address it gave (it keeps the newest 40). */
@@ -640,9 +640,9 @@ export interface ConduitApi {
 }
 
 /** The sections in the window's leading rail. */
-export type RailSection = 'bots' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'needs'
+export type RailSection = 'bots' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'pages' | 'needs'
 
-export const DEFAULT_RAIL_SECTIONS: readonly RailSection[] = ['bots', 'chats', 'tasks', 'pulse', 'artifacts', 'inbox', 'needs']
+export const DEFAULT_RAIL_SECTIONS: readonly RailSection[] = ['bots', 'chats', 'tasks', 'pulse', 'artifacts', 'inbox', 'needs', 'pages']
 
 /** Commands the menu bar sends the window. */
 export type MenuAction =

@@ -7,6 +7,7 @@
  */
 
 import { pageAt, startsPageAt } from './htmlInReplies'
+import { pageDirectives } from './livePages'
 import { baseName } from './text'
 import { isPulseAddedLine } from './pulseAdded'
 
@@ -18,6 +19,8 @@ export type ReplyBlock =
   | { kind: 'page'; html: string; complete: boolean }
   /** A conduit_show board, where the reply's `::conduit-board{id="cb-…"}` line places it (boards.ts placeBoards). */
   | { kind: 'board'; id: string }
+  /** A Live Page the reply shows with `::page{id="…"}` (livePages.ts); `version` when it names one. */
+  | { kind: 'livePage'; id: string; version: number | null }
 
 /** The plugin's board line, after the phone's TranscriptDirectives: at a word's start, its id `cb-` and 12 hex digits. */
 const BOARD_LINE = /(?:^|(?<=\s))::conduit-board\{\s*id="(cb-[0-9a-f]{12})"\s*\}/g
@@ -192,7 +195,7 @@ export function tableLines(lines: readonly string[]): Set<number> {
  */
 export function splitReply(text: string, boards?: ReadonlySet<string>): ReplyBlock[] {
   const left = boards?.size && text.includes('::conduit-board{') ? new Set(boards) : null
-  if (!left && !/MEDIA:/i.test(text) && !text.includes('::preview') && !DIRECTIVES.some(d => text.includes(d)) && !/^ {0,3}</m.test(text))
+  if (!left && !/MEDIA:/i.test(text) && !text.includes('::preview') && !text.includes('::page{') && !DIRECTIVES.some(d => text.includes(d)) && !/^ {0,3}</m.test(text))
     return [{ kind: 'markdown', text }]
   const blocks: ReplyBlock[] = []
   let run: string[] = []
@@ -203,7 +206,8 @@ export function splitReply(text: string, boards?: ReadonlySet<string>): ReplyBlo
   }
   let fence: string | null = null
   const lines = text.split('\n')
-  const table = left ? tableLines(lines) : null
+  const pagesNamed = text.includes('::page{')
+  const table = left || pagesNamed ? tableLines(lines) : null
   for (let index = 0; index < lines.length; index++) {
     const rawLine = lines[index]!
     const fenceMatch = /^\s*(```+|~~~+)/.exec(rawLine)
@@ -245,6 +249,21 @@ export function splitReply(text: string, boards?: ReadonlySet<string>): ReplyBlo
       }
       const after = trimmed.slice(cursor).trim()
       if (after) run.push(after)
+      continue
+    }
+    const live = trimmed.startsWith('>') || !trimmed.includes('::page{') || table?.has(index) ? [] : pageDirectives(trimmed)
+    if (live.length) {
+      // The words around a Live Page stay around it; each of them may deliver files of its own.
+      let cursor = 0
+      for (const found of live) {
+        const before = trimmed.slice(cursor, found.index).trim()
+        flush()
+        if (before) blocks.push(...splitReply(before))
+        blocks.push({ kind: 'livePage', id: found.page.id, version: found.page.version })
+        cursor = found.index + found.length
+      }
+      const after = trimmed.slice(cursor).trim()
+      if (after) blocks.push(...splitReply(after))
       continue
     }
     const drawn = trimmed.startsWith('>') ? [] : previews(trimmed)
@@ -429,7 +448,7 @@ export function namingFiles(given: string): string {
         ? block.text
         : block.kind === 'board'
           ? ''
-          : block.kind === 'page'
+          : block.kind === 'page' || block.kind === 'livePage'
             ? '(a page in the chat)'
             : `${block.kind === 'media' && block.alt ? `${block.alt} ` : ''}(a file in the chat: ${fileName(block.path)})`
     )

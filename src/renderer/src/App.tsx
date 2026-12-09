@@ -34,6 +34,8 @@ import { ContextPanel } from './components/ContextPanel'
 import { RoomView } from './components/RoomView'
 import { Tasks } from './components/Tasks'
 import { Inbox } from './components/Inbox'
+import { LivePages, LivePagesContext, useLivePagesServed } from './components/LivePages'
+import { ownStores } from './state/livePages'
 import { PulseHostChips, PulsePage } from './components/PulsePage'
 import { PulseSettings } from './components/PulseSettings'
 import { FilesPanel } from './components/FilesPanel'
@@ -501,7 +503,7 @@ export function App() {
   )
 }
 
-type Section = 'bots' | 'room' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'needs' | 'settings'
+type Section = 'bots' | 'room' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'pages' | 'needs' | 'settings'
 
 const REOPEN_SECTION = 'conduit.reopen-section'
 
@@ -954,9 +956,19 @@ function Shell({
   }, [section])
   const pulse = usePulse(connected, section === 'pulse')
   const inbox = useInbox(connected, status.url, chatProfile)
+  // Combined dashboards: the other hosts kept connected beside this one.
+  const keptHosts = useKeptHosts(status.url ?? '')
+  // Live Pages (hermes-conduit: Pages): in the rail once this dashboard's plugin, or a combined one's, keeps pages.
+  const livePages = useLivePagesServed(connected, status.url, keptHosts)
+  const pagesAvailable = livePages.own === true || livePages.far.length > 0
+  const pageStores = useMemo(
+    () => ownStores(chatProfile, includedInAll((roster.bots ?? []).map(bot => bot.name), readLeftOut()), roster.bots ?? []),
+    [chatProfile, roster.bots]
+  )
+  const livePagesHere = useMemo(() => ({ served: livePages.own, onAll: () => setSection('pages') }), [livePages.own])
   const visiblePinnedRail = useMemo(
-    () => (inbox.available ? pinnedRail : pinnedRail.filter(s => s !== 'inbox')),
-    [pinnedRail, inbox.available]
+    () => pinnedRail.filter(s => (s === 'inbox' ? inbox.available : s === 'pages' ? pagesAvailable : true)),
+    [pinnedRail, inbox.available, pagesAvailable]
   )
   pinnedRailRef.current = visiblePinnedRail
   useEffect(() => {
@@ -1665,9 +1677,7 @@ function Shell({
   )
   // Hidden, the Bots sidebar lost its scroll (display: none); shown again, it goes back to its spot.
   useShownAgain(listHidden, () => botSideScroll.opened())
-  // Combined dashboards: the other hosts kept connected beside this one...
-  const keptHosts = useKeptHosts(status.url ?? '')
-  // ...their bots, on Bots Home and in the chat list's profile column (Eric, 2026-11-21: Chats held only this dashboard's).
+  // Combined dashboards' other hosts (keptHosts, above): their bots, on Bots Home and in the chat list's profile column (Eric, 2026-11-21: Chats held only this dashboard's).
   // Settings too: its profile dropdown lists every combined dashboard's profiles. So does Scheduled's column (Eric, 2026-11-22).
   const keptLiveUrls = useMemo(() => keptHosts.filter(h => h.state === 'live').map(h => h.url), [keptHosts])
   const otherBots = useKeptBots(keptHosts, botsListShown || section === 'chats' || section === 'settings' || section === 'tasks' || section === 'needs')
@@ -3725,6 +3735,7 @@ function Shell({
           pulseUnseen={pulse.feed?.unseen ?? 0}
           inboxUnread={inbox.unreadCount}
           inboxAvailable={inbox.available}
+          pagesAvailable={pagesAvailable}
           needsCount={needsCount}
           onSelect={selectRailSection}
           onSettings={() => setSection('settings')}
@@ -3943,6 +3954,7 @@ function Shell({
               {/* A question the bot asked here that waits past its turn. */}
               <AskedQuestionBar rows={askedHere} onChanged={() => void waiting.refresh()} liveId={chat.liveId} />
               <FileLinks.Provider value={fileLinks}>
+                <LivePagesContext.Provider value={livePagesHere}>
                 <WorkLinks.Provider value={workLinkActions}>
                   <ConnectionActionsContext.Provider value={connectionActions}>
                     <LiveTranscript
@@ -3976,6 +3988,7 @@ function Shell({
                     />
                   </ConnectionActionsContext.Provider>
                 </WorkLinks.Provider>
+                </LivePagesContext.Provider>
               </FileLinks.Provider>
               <PanelPresence edge="pop">
                 {pinSheet ? (
@@ -4338,6 +4351,8 @@ function Shell({
             }}
             onToggleRead={item => void inbox.markRead(item.sessionId, item.unread)}
           />
+        ) : section === 'pages' ? (
+          <LivePages connected={connected} stores={pageStores} served={livePages.own} farHosts={livePages.far} />
         ) : section === 'artifacts' ? (
           <main className="needs artifacts-section">
             <div className="needs-inner">

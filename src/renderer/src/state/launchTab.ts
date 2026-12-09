@@ -7,18 +7,18 @@
  * a phone signed in to the dashboard opens on it too. Kept on this computer
  * per dashboard for the next launch.
  */
-export type LaunchPage = 'bots' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'settings'
+export type LaunchPage = 'bots' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'pages' | 'settings'
 
 export const TABS_SYNC_KEY = 'app.tabs'
 const KEY = 'conduit.launchTab.v1'
 const STANDARD: LaunchPage[] = ['bots', 'chats', 'tasks', 'settings']
-const OPTIONAL: LaunchPage[] = ['pulse', 'artifacts', 'inbox']
+const OPTIONAL: LaunchPage[] = ['pulse', 'artifacts', 'inbox', 'pages']
 const ALWAYS_SHOWN: LaunchPage[] = ['chats', 'settings']
 const KNOWN = new Set<string>([...STANDARD, ...OPTIONAL])
 /** The most tabs the phone's bar shows. */
 const MOST_SHOWN = 5
 /** The pages Open on offers, in the phone's order. */
-export const LAUNCH_CHOICES: LaunchPage[] = ['bots', 'chats', 'tasks', 'pulse', 'artifacts', 'inbox']
+export const LAUNCH_CHOICES: LaunchPage[] = ['bots', 'chats', 'tasks', 'pulse', 'artifacts', 'inbox', 'pages']
 
 /** The first tab the phone's stored layout shows ("-name" is hidden; Sessions and Settings can't be). */
 export function firstTab(stored: unknown): LaunchPage {

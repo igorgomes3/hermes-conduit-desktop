@@ -11656,6 +11656,48 @@ button.cap-row-text {
   white-space: pre-wrap;
 }
 
+/* Live Pages: the section's rows are Inbox's, each with a window glyph and its title in full strength. */
+.live-pages-search {
+  margin: 0 0 10px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.live-page-glyph {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.live-page-glyph svg {
+  width: 16px;
+  height: 16px;
+}
+
+.inbox-row-title.live-page-title {
+  font-weight: 600;
+  color: var(--text, var(--fg));
+}
+
+.live-page-detail {
+  font-size: 11.5px;
+  -webkit-line-clamp: 1;
+}
+
+.live-page-older {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.live-page-unavailable {
+  padding: 12px 14px;
+}
+
 
 /* Below the title bar (44 px): at 24 px it lay over the lower half of Windows' minimize, maximize and close. */
 .page-full {

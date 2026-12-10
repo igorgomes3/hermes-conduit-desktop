@@ -11,10 +11,9 @@ import { valueExports } from '../scripts/hermes-sdk-exports.mjs'
  * either in the kit or here.
  */
 const NOT_YET: Record<string, string[]> = {
-  'places Conduit has no slot for yet (bars, panes, the composer, the chat list and header)': [
+  'places Conduit has no slot for yet (the chat header, the empty chat, sidebar groups, the task board)': [
     'CHAT_EMPTY_AREA',
     'CHAT_HEADER_IDENTITY_AREA',
-    'COMPOSER_AREAS',
     'SIDEBAR_PROFILE_GROUP_HEADER_AREA',
     'KANBAN_CARD_BADGE_HUES',
     'KANBAN_CARD_BADGE_LIMITS',

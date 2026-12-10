@@ -15,6 +15,7 @@ import { t } from '@shared/i18n'
 import { HideListButton } from './HideListButton'
 import { HeaderMenu, useHeaderMenu } from './HeaderMenu'
 import { Icon } from './icons'
+import { PluginRowSlot } from './PluginSlots'
 import { UpdatingCapsule } from './UpdatingCapsule'
 import { facetOf, isSourceKey, isStarred, isUnread, parseSelection, selectRows, settingFilter, showsUnread, type ChatFilterKey, type ChatMarks } from '../state/chatMarks'
 import { sourceName, sourcesIn, type ChatSource } from '../state/chatSources'
@@ -1951,9 +1952,11 @@ const ChatRowItem = memo(function ChatRowItem({
                   <Icon name="window" className="row-pin row-windowed" />
                 </span>
               ) : null}
+              <PluginRowSlot slot="leading" sessionId={row.lineageRoot ?? row.id} />
               {row.title}
             </span>
             {row.sourceKind && row.sourceKind !== 'chat' ? <span className="row-source">{sourceName(row.sourceKind)}</span> : null}
+            <PluginRowSlot slot="trailing" sessionId={row.lineageRoot ?? row.id} />
             <span className="meta row-time">{timeLabel(row.activeAt, today)}</span>
           </span>
           {waits ? (

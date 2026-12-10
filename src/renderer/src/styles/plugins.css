@@ -364,3 +364,44 @@
 .plugin-pane-body > .hp-piece {
   min-height: 100%;
 }
+
+/* A plugin's pieces around the message box and on chat rows (components/PluginSlots.tsx). */
+.plugin-composer-slot:empty,
+.plugin-row-slot:empty {
+  display: none;
+}
+
+.plugin-composer-top,
+.plugin-composer-bottom {
+  padding: 4px 10px;
+  min-width: 0;
+}
+
+.plugin-composer-underside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 4px 0;
+}
+
+.plugin-composer-leading,
+.plugin-composer-actions,
+.plugin-row-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.plugin-row-leading {
+  margin-right: 4px;
+}
+
+.plugin-row-trailing {
+  flex: none;
+  margin-left: 4px;
+}
+
+.plugin-attach .codicon {
+  font-size: 16px;
+}

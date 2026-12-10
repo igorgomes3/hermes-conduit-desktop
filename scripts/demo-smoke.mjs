@@ -221,6 +221,27 @@ await check('its command is in Keyboard Shortcuts and its shortcut opens its pag
   await page.keyboard.press('Control+Alt+t')
   await see('Listening for the harbor gauge')
 })
+await check("its pieces sit around the message box and on the chat list's rows", async () => {
+  await rail('Chats')
+  // Under the composer, and a mark on every chat row.
+  await page.locator('[data-plugin-composer="underside"] [data-tide-hint]').first().waitFor()
+  if (!(await page.locator('[data-plugin-row="trailing"] [data-tide-tag]').count())) throw new Error('no chat row carries the plugin\'s mark')
+  // Its attach entry is a button beside Attach, and puts words in the draft.
+  const box = page.locator('textarea').first()
+  await page.getByRole('button', { name: 'Insert the next tide' }).first().click()
+  if ((await box.inputValue()) !== 'Next high tide: 10:31, 3.1 m.') throw new Error(`the draft is "${await box.inputValue()}" after the plugin's insert`)
+  // The box takes the caret a frame after an insert; typing waits for that, as a person's hands would.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  // Its middleware stops one draft, which stays in the box, and rewrites another on its way out.
+  await box.fill('!hold')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  if ((await box.inputValue()) !== '!hold') throw new Error(`a draft the plugin stopped left the box, which holds "${await box.inputValue()}"`)
+  await box.fill('tide?')
+  await page.keyboard.press('Enter')
+  await see('When is the next high tide?')
+  if ((await box.inputValue()) !== '') throw new Error('the sent draft stayed in the box')
+})
 await check("its pane is a tab of the side panel beside a chat", async () => {
   await rail('Chats')
   const panel = page.locator('[data-plugin-pane="tide-table:log"]')
@@ -247,6 +268,29 @@ await check("its pane is a tab of the side panel beside a chat", async () => {
   await see('On screen beside the chat.')
   await panel.getByRole('button', { name: 'Close' }).click()
   await panel.waitFor({ state: 'detached' })
+})
+await check("a pane whose plugin is turned off closes, and stays closed when the plugin comes back", async () => {
+  const panel = page.locator('[data-plugin-pane="tide-table:log"]')
+  await page.getByRole('button', { name: 'Show side panel' }).first().click()
+  await page.getByRole('tab', { name: 'Tide log' }).click()
+  await panel.waitFor()
+  // The switch is named by the plugin's folder until it has run, then by the name it gave.
+  const toggle = page.getByRole('switch', { name: /^Run tide.table in Conduit$/i })
+  const flip = async () => {
+    await rail('Settings')
+    await page.getByRole('button', { name: 'Skills & tools' }).first().click()
+    await page.getByRole('tab', { name: 'Plugins' }).first().click()
+    await toggle.click({ force: true })
+  }
+  await flip()
+  // The chats are held as they were while Settings shows, so the pane is looked for once they are back.
+  await rail('Chats')
+  await panel.waitFor({ state: 'detached' })
+  await flip()
+  await page.locator('nav button[aria-label^="Tide Table"]').first().waitFor()
+  await rail('Chats')
+  await page.locator('textarea').first().waitFor()
+  if (await panel.count()) throw new Error('the pane came back unasked when its plugin was turned on again')
 })
 
 await browser.close()

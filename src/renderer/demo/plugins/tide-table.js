@@ -5,6 +5,8 @@
 // work in a built Conduit.
 import {
   APPEARANCE_AREAS,
+  COMPOSER_AREAS,
+  SESSION_ROW_AREAS,
   KEYBINDS_AREA,
   PALETTE_AREA,
   PANES_AREA,
@@ -199,6 +201,12 @@ export default {
       },
       // A pane: Hermes Desktop tiles it on the right; Conduit shows it as a tab of the side panel beside a chat.
       { id: 'log', area: PANES_AREA, title: 'Tide log', data: { placement: 'right', width: '260px' }, render: () => jsx(TideLog, {}) },
+      // Around the message box and on the chat list's rows.
+      { id: 'hint', area: COMPOSER_AREAS.underside, render: () => jsx('span', { 'data-tide-hint': '', className: 'text-xs text-muted-foreground', children: 'High tide at 10:31' }) },
+      { id: 'insert', area: COMPOSER_AREAS.attachments, data: { label: 'Insert the next tide', icon: 'pulse', run: ctx => ctx.insertText('Next high tide: 10:31, 3.1 m.') } },
+      // A draft that says only "tide?" is spelled out; one that says "!hold" is not sent.
+      { id: 'expand', area: COMPOSER_AREAS.middleware, data: { handler: draft => (draft.text.trim() === '!hold' ? null : draft.text.trim() === 'tide?' ? { ...draft, text: 'When is the next high tide?' } : draft) } },
+      { id: 'tag', area: SESSION_ROW_AREAS.trailing, data: { render: ({ sessionId }) => (sessionId ? jsx('span', { 'data-tide-tag': sessionId, className: 'text-xs text-muted-foreground', children: '~' }) : null) } },
       { id: 'open', area: PALETTE_AREA, data: { id: 'tide-table.open', label: 'Open Tide Table', action: 'tide-table.jump', keywords: ['tide'], run: () => host.navigate('/tide-table') } },
       { id: 'jump', area: KEYBINDS_AREA, data: { id: 'tide-table.jump', label: 'Open Tide Table', category: 'Tide Table', defaults: ['mod+alt+t'], run: () => host.navigate('/tide-table') } }
     ])

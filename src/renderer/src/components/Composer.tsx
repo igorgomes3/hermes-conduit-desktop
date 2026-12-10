@@ -2,6 +2,9 @@ import type { PlanAlert } from '../state/planLimits'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type RefObject } from 'react'
 import type { ContextWindow } from '../state/context'
 import { Icon } from './icons'
+import { $contributions } from '../plugins/contributions'
+import { hasComposerMiddleware, runComposerMiddleware } from '../plugins/composerPieces'
+import { PluginAttachButtons, PluginComposerSlot } from './PluginSlots'
 import { reasoningLabel } from '../state/models'
 import { APPROVAL_ICONS, approvalModeTitle, type ApprovalMode } from '../state/approvalMode'
 import { Orb } from './Orb'
@@ -722,6 +725,16 @@ export function Composer({
   const dictating = recorder.recording || transcribing
   const canSend = !disabled && hasContent && staging === 0 && !dictating
 
+  // What the composer holds now, for a send that waited on a plugin (below).
+  const held = useRef({ text, storeKey, attachments, references, replyTo, mounted: true })
+  held.current = { text, storeKey, attachments, references, replyTo, mounted: held.current.mounted }
+  useEffect(() => {
+    held.current.mounted = true
+    return () => {
+      held.current.mounted = false
+    }
+  }, [])
+  const pluginsReading = useRef(false)
   function send() {
     if (!canSend) return
     const problem = attachments.length ? (checkAttachments?.(attachments) ?? null) : null
@@ -729,12 +742,35 @@ export function Composer({
       setNotice(problem)
       return
     }
+    // A Hermes Desktop plugin's `composer.middleware` reads the words first: it may rewrite them, or stop the send, and
+    // then the draft stays. Nothing goes if the draft (its words, files, references or reply) or the chat changed while
+    // it was reading, or the composer closed. A handler that never answers is passed over after a few seconds
+    // (plugins/composerPieces.ts), so the wait always ends.
+    const contributions = $contributions.get()
+    if (!hasComposerMiddleware(contributions)) return sendWords(text)
+    if (pluginsReading.current) return
+    pluginsReading.current = true
+    // What this call saw, not what the composer holds by now: the two must still agree when the plugins have answered.
+    const asked = { text, storeKey, attachments, references, replyTo }
+    void runComposerMiddleware(contributions, { text })
+      .catch(() => ({ text }))
+      .then(next => {
+        pluginsReading.current = false
+        const now = held.current
+        if (!next || !now.mounted) return
+        if (now.text !== asked.text || now.storeKey !== asked.storeKey || now.attachments !== asked.attachments || now.references !== asked.references || now.replyTo !== asked.replyTo) return
+        sendWords(next.text)
+      })
+  }
+
+  /** Sends the draft as `outgoing`: the draft's own words, or a plugin's rewrite of them. */
+  function sendWords(outgoing: string) {
     const replying = replyTo && carriesReply(text, attachments.length > 0)
     // With an attachment, a slash-prefixed draft goes as a message. Only a dispatched command leaves references staged.
     const sendingReferences = attachments.length || !looksLikeSlashCommand(text) ? references : []
     const sent: ComposerDraft = { text, attachments, references: sendingReferences, replyTo }
     const sentKey = storeKey
-    const message = appendWorkspacePaths(text, sendingReferences)
+    const message = appendWorkspacePaths(outgoing, sendingReferences)
     const words = address ? address(message) : message
     const noted = noteSent(sentKey, text)
     const outcome = onSend(replying ? wrapReply(replyTo, words.trim()) : words, attachments)
@@ -1210,6 +1246,7 @@ export function Composer({
           </div>
         ) : null}
         {notice ? <div className="composer-notice">{notice}</div> : null}
+        <PluginComposerSlot slot="top" />
         <label className="sr-only" htmlFor={fieldId}>
           {t('Message')}
         </label>
@@ -1301,6 +1338,8 @@ export function Composer({
               ) : null}
             </>
           ) : null}
+          <PluginAttachButtons disabled={disabled} onInsert={words => fill(text && !/\s$/.test(text) ? `${text} ${words}` : text + words)} />
+          <PluginComposerSlot slot="leading" />
           {mentionBots?.length ? (
             <span className="message-more composer-mention">
               <button
@@ -1483,6 +1522,7 @@ export function Composer({
               ) : null}
             </span>
           ) : null}
+          <PluginComposerSlot slot="actions" />
           <span className="hint">{running ? t('Esc stops') : enterSends ? t('Enter sends · Shift Enter new line') : onMac() ? t('⌘ Enter sends · Enter new line') : t('Ctrl Enter sends · Enter new line')}</span>
           {running && !hasContent && !dictating ? (
             <button className="send stop" aria-label={t('Stop')} title={t('Stop')} data-tip-keys={stopKeys(onMac()).join(' ')} onClick={onStop}>
@@ -1494,7 +1534,9 @@ export function Composer({
             </button>
           )}
         </div>
+        <PluginComposerSlot slot="bottom" />
       </div>
+      <PluginComposerSlot slot="underside" />
     </div>
   )
 }

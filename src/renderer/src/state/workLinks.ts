@@ -2,9 +2,11 @@
  * A Bot Chat reply's links to its work, after the phone's BotWorkLinks and
  * HermesSessionReference (app #1637, #1710, #1947): the plugin hands the bot
  * "[Open W3](conduit://session/<id>?profile=<p>)" with Hermes Desktop's
- * "@session:<p>/<id>" reference right after it. The link leaves the reply's
- * words and becomes a work card under it, the reference to the same session
- * goes with it, and any other reference becomes a link to that chat.
+ * "@session:<p>/<id>" reference right after it. The link becomes a work card
+ * under the reply, the reference to the same session goes with it, and any
+ * other reference becomes a link to that chat. A link that stands alone leaves
+ * the words; one a sentence reads through ("I sent the fix to [Open W53](…).")
+ * leaves its ref there, "W53", so the sentence still reads (desktop 1519).
  */
 
 export interface WorkLink {
@@ -126,7 +128,31 @@ function codeRanges(text: string): [number, number][] {
 /** Whether a link starts in code: one quoted there stays as written, while a code span in its own title leaves it a card. */
 const inCode = (ranges: [number, number][], start: number) => ranges.some(([a, b]) => start >= a && start < b)
 
-/** The reply's words without its work links (and Desktop's references to them), and the links in order, each workstream once; null when it has none. */
+/** A ref named in the reply's own words, outside its work links. */
+function namesRef(text: string, ref: string): boolean {
+  return new RegExp(String.raw`(?<![\w/[])${ref}\b(?!\]\(|\.\w)`).test(text.replace(WORK_LINK, ''))
+}
+
+/** A list item's or a quote's marks at a line's start. */
+const LINE_MARKS = /^\s*(?:>\s?)*(?:[-*+]\s+|\d+[.)]\s+)?/
+
+/**
+ * Whether a sentence reads through the link, so its ref stays in the words:
+ * words before it on its line that don't end a sentence, the ref named nowhere
+ * else in the reply, and no "(…)" of its own around it (an aside the sentence
+ * reads without). A link alone on its line, or after a full stop, is card only.
+ */
+function readsThrough(text: string, start: number, ref: string, wrapped: boolean): boolean {
+  if (wrapped || namesRef(text, ref)) return false
+  const before = text.slice(text.lastIndexOf('\n', start - 1) + 1, start).replace(WORK_LINK, '').replace(LINE_MARKS, '').trim()
+  return before !== '' && !/[.!?]$/.test(before)
+}
+
+/**
+ * The reply's words without its work links (and Desktop's references to them),
+ * or with a link's ref where a sentence reads through it, and the links in
+ * order, each workstream once; null when it has none.
+ */
 export function splitWorkLinks(original: string): { text: string; links: WorkLink[] } | null {
   if (!original.includes(SESSION_LINK)) return null
   // A link quoted in code stays there as written.
@@ -148,6 +174,12 @@ export function splitWorkLinks(original: string): { text: string; links: WorkLin
     if (!links.some(link => link.ref === ref)) links.push({ ref, ...session })
     let start = match.index!
     let end = start + match[0].length
+    const wrapped = text[start - 1] === '(' && text[end] === ')'
+    if (readsThrough(text, start, ref, wrapped)) {
+      kept += text.slice(cursor, start) + ref
+      cursor = end
+      continue
+    }
     // The spaces before it go too, and the "(…)" around it once it's empty.
     while (start > cursor && text[start - 1] === ' ') start--
     if (start > cursor && text[start - 1] === '(' && text[end] === ')') {

@@ -44,7 +44,7 @@ const HERMES_NAMES: Record<string, string> = {
   '--card': '--ui-bg-card'
 }
 
-const FONT = "'Segoe UI Variable','Segoe UI',-apple-system,BlinkMacSystemFont,system-ui,sans-serif"
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI Variable','Segoe UI',system-ui,sans-serif"
 
 /** A color as getComputedStyle gives a variable: a hex or an rgb()/rgba(), nothing that could close the style. */
 export function pageColor(value: unknown): string | null {

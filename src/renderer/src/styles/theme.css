@@ -59,7 +59,8 @@
   --radius-bubble: 21px;
   --radius-card: 18px;
   --radius-composer: 24px;
-  --font: 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif;
+  /* The Mac's own face first: Segoe doesn't exist there, and Windows skips the Apple names (desktop 1372). */
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', 'SF Pro Text', Inter, system-ui, sans-serif;
   --mono: 'Cascadia Code', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
 }
 

@@ -30,8 +30,21 @@ describe('work links', () => {
   it('keeps a reference to another session, and the parentheses around a lone link go', () => {
     const split = splitWorkLinks(`Started it (see [W7: Provision the LXC](${W19})). Earlier: @session:zhongli/other_1.`)
     expect(split?.links.map(l => l.ref)).toEqual(['W7'])
-    expect(split?.text).toBe('Started it (see). Earlier: @session:zhongli/other_1.')
+    expect(split?.text).toBe('Started it (see W7). Earlier: @session:zhongli/other_1.')
     expect(splitWorkLinks(`Done ([Open W3](${W19})).`)?.text).toBe('Done.')
+  })
+
+  it('leaves a link’s ref where a sentence reads through it, and the card (desktop 1519)', () => {
+    const sent = splitWorkLinks(`I sent the fix to [Open W53](${W19}) @session:zhongli/20261120_165155_a24bea.`)
+    expect(sent).toEqual({ text: 'I sent the fix to W53.', links: [{ ref: 'W53', sessionId: '20261120_165155_a24bea', profile: 'zhongli' }] })
+    expect(splitWorkLinks(`- Kai took it: [W8 — Rotate keys](${W19}) and is on it.`)?.text).toBe('- Kai took it: W8 and is on it.')
+    // Alone on its line or in a list item, after a full stop, in its own "(…)", or beside its ref named in the words: card only.
+    expect(splitWorkLinks(`Handed off.\n\n- [Open W53](${W19})`)?.text).toBe('Handed off.\n\n-')
+    expect(splitWorkLinks(`Handed off. [Open W53](${W19})`)?.text).toBe('Handed off.')
+    expect(splitWorkLinks(`Handed off ([Open W53](${W19})).`)?.text).toBe('Handed off.')
+    expect(splitWorkLinks(`W53 has the fix: [Open W53](${W19})`)?.text).toBe('W53 has the fix:')
+    // Two links on one line read as a list of cards, not a sentence.
+    expect(splitWorkLinks(`[Open W1](${W19}) [Open W2](conduit://session/b)`)?.text).toBe('')
   })
 
   it('lists each workstream once, and leaves a reply without work links alone', () => {
@@ -43,7 +56,7 @@ describe('work links', () => {
     const quoted = `The plugin writes \`[Open W3](${W19}) @session:zhongli/20261120_165155_a24bea\` for each.`
     expect(splitWorkLinks(quoted)).toBeNull()
     const fenced = `Like this:\n\n\`\`\`\n[Open W3](${W19})\n\`\`\`\n\nand [Open W4](${W19})`
-    expect(splitWorkLinks(fenced)).toEqual({ text: `Like this:\n\n\`\`\`\n[Open W3](${W19})\n\`\`\`\n\nand`, links: [{ ref: 'W4', sessionId: '20261120_165155_a24bea', profile: 'zhongli' }] })
+    expect(splitWorkLinks(fenced)).toEqual({ text: `Like this:\n\n\`\`\`\n[Open W3](${W19})\n\`\`\`\n\nand W4`, links: [{ ref: 'W4', sessionId: '20261120_165155_a24bea', profile: 'zhongli' }] })
   })
 
   it('takes a fence only at a line’s start', () => {
@@ -71,9 +84,9 @@ describe('work links', () => {
     const quoted = splitWorkLinks('[Open W3](conduit://session/c) `@session:p/c` more')
     expect(quoted?.text).toBe('`@session:p/c` more')
     expect(quoted?.links.map(l => l.ref)).toEqual(['W3'])
-    expect(splitWorkLinks('Done: [W7: fix the `nil` crash](conduit://session/w7) @session:p/w7.')?.text).toBe('Done:.')
+    expect(splitWorkLinks('Done: [W7: fix the `nil` crash](conduit://session/w7) @session:p/w7.')?.text).toBe('Done: W7.')
     // A span opening in the link's title and closing after the reference quotes it: it stays as written.
-    expect(splitWorkLinks('Done: [W7: `note](conduit://session/w7) @session:p/w7`')).toEqual({ text: 'Done: @session:p/w7`', links: [{ ref: 'W7', sessionId: 'w7' }] })
+    expect(splitWorkLinks('Done: [W7: `note](conduit://session/w7) @session:p/w7`')).toEqual({ text: 'Done: W7 @session:p/w7`', links: [{ ref: 'W7', sessionId: 'w7' }] })
     expect(splitWorkLinks('`note\r\n\r\n[Open W3](conduit://session/c)`')?.links.map(l => l.ref)).toEqual(['W3'])
   })
 

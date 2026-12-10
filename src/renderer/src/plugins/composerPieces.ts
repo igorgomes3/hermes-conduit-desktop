@@ -69,7 +69,6 @@ export async function runComposerMiddleware(all: readonly Contribution[], draft:
   return current
 }
 
-/** Whether any plugin would look at a draft before it is sent. */
 /** What a send that waits on the plugins saw, and what the composer holds when they answer. */
 export interface HeldDraft {
   text: string
@@ -84,9 +83,16 @@ export interface HeldDraft {
  * words, files, references and reply are the ones the plugins read. Anything else and the draft stays as it is now.
  */
 export function stillTheDraftAsked(asked: HeldDraft, now: HeldDraft & { mounted: boolean }): boolean {
-  return now.mounted && now.storeKey === asked.storeKey && now.text === asked.text && now.attachments === asked.attachments && now.references === asked.references && now.replyTo === asked.replyTo
+  return now.mounted && now.storeKey === asked.storeKey && now.text === asked.text && sameItems(now.attachments, asked.attachments) && sameItems(now.references, asked.references) && now.replyTo === asked.replyTo
 }
 
+/** The same list, or a copy holding the same items (a draft carried to another key is a copy). */
+function sameItems(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => item === b[i])
+}
+
+/** Whether any plugin would look at a draft before it is sent. */
 export function hasComposerMiddleware(all: readonly Contribution[]): boolean {
   return contributionsIn(all, COMPOSER_MIDDLEWARE_AREA).some(each => typeof record(each.data).handler === 'function')
 }

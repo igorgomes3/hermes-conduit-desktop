@@ -113,12 +113,15 @@ describe('a send that waited on the plugins', () => {
 
   it('goes when the composer still holds the draft the plugins read', () => {
     expect(stillTheDraftAsked(asked, now())).toBe(true)
+    // A draft carried to another key holds copies of its lists.
+    expect(stillTheDraftAsked(asked, now({ attachments: [...files], references: [] }))).toBe(true)
   })
 
   it('stays when the words, files, references or reply changed, the chat changed, or the composer closed', () => {
     expect(stillTheDraftAsked(asked, now({ text: 'hello there' }))).toBe(false)
-    expect(stillTheDraftAsked(asked, now({ attachments: [...files] }))).toBe(false)
-    expect(stillTheDraftAsked(asked, now({ references: [] }))).toBe(false)
+    expect(stillTheDraftAsked(asked, now({ attachments: [{ id: 'g' }] }))).toBe(false)
+    expect(stillTheDraftAsked(asked, now({ attachments: [] }))).toBe(false)
+    expect(stillTheDraftAsked(asked, now({ references: [{ path: '/x' }] as never }))).toBe(false)
     expect(stillTheDraftAsked(asked, now({ replyTo: { id: 'r' } as never }))).toBe(false)
     expect(stillTheDraftAsked(asked, now({ storeKey: 'h|b' }))).toBe(false)
     expect(stillTheDraftAsked(asked, now({ mounted: false }))).toBe(false)

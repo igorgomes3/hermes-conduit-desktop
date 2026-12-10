@@ -22,6 +22,13 @@ const shotsAt = process.argv.indexOf('--shots')
 const shots = shotsAt > 0 ? resolve(process.argv[shotsAt + 1]) : null
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.wasm': 'application/wasm' }
 
+// DEMO_AT is read before anything starts, so a bad one leaves no browser or server behind.
+const at = process.env.DEMO_AT ? new Date(process.env.DEMO_AT) : null
+if (at && (!/^\d{4}-\d{2}-\d{2}T/.test(process.env.DEMO_AT) || Number.isNaN(at.getTime()))) {
+  console.error(`DEMO_AT isn't an ISO date and time (such as 2026-12-10T00:00:05Z): ${process.env.DEMO_AT}`)
+  process.exit(2)
+}
+
 const server = createServer(async (req, res) => {
   try {
     // A malformed escape (/%zz) throws here, and answers 404 like any other bad path.
@@ -42,12 +49,7 @@ const url = `http://127.0.0.1:${server.address().port}/`
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
 const page = await browser.newPage({ viewport: { width: 1280, height: 820 } })
 const problems = []
-if (process.env.DEMO_AT) {
-  const at = new Date(process.env.DEMO_AT)
-  if (Number.isNaN(at.getTime())) {
-    console.error(`DEMO_AT isn't a date: ${process.env.DEMO_AT}`)
-    process.exit(2)
-  }
+if (at) {
   await page.clock.install({ time: at })
   await page.clock.resume()
 }

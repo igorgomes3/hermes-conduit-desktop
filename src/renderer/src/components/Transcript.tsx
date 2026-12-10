@@ -1216,10 +1216,15 @@ export function StepRun({
   const foldChat = useFoldChat()
   const foldKey = runFoldKeys(row.id, row.items)
   const [choice, setChoice] = useState<boolean | null>(() => foldChoice(foldChat, foldKey) ?? null)
-  // A run that began with thoughts gets its tool call's key once a call joins: keep the pick under it too.
+  // A run that began with thoughts gets its tool call's key once a call joins: the pick kept under its
+  // old key moves to the new one. Only a kept pick moves, never a jump's open (revealMessage).
   const foldKeyText = foldKey.join(' ')
+  const keptKeys = useRef(foldKey)
   useEffect(() => {
-    if (choice !== null) rememberFold(foldChat, foldKey, choice)
+    const kept = foldChoice(foldChat, keptKeys.current)
+    if (kept !== undefined) rememberFold(foldChat, foldKey, kept)
+    keptKeys.current = foldKey
+    // Runs when the keys change, not on every render's new array.
   }, [foldKeyText])
   const open = choice ?? ((live && openWhileRunning) || expandTools)
   const count = t('{count} steps', { count: String(row.items.length) })

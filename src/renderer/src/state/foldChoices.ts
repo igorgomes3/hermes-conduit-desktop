@@ -50,11 +50,12 @@ export function foldChoice(chat: string | undefined, keys: string | string[]): b
   // Read means recent: a chat opened again stays among those kept.
   chats.delete(chat)
   chats.set(chat, rows)
-  for (const key of typeof keys === 'string' ? [keys] : keys) {
-    const open = rows.get(key)
-    if (open !== undefined) return open
-  }
-  return undefined
+  const list = typeof keys === 'string' ? [keys] : keys
+  const open = list.map(key => rows.get(key)).find(value => value !== undefined)
+  // Found under one key, kept under the others too: a thought opened as it streamed (its row key) is
+  // found by its finished words once history reads it back under another row key.
+  if (open !== undefined) for (const key of list) if (!rows.has(key)) rows.set(key, open)
+  return open
 }
 
 export function rememberFold(chat: string | undefined, keys: string | string[], open: boolean): void {
@@ -82,7 +83,7 @@ export function noteFoldToggle(chat: string | undefined, keys: string | string[]
   rememberFold(chat, keys, open)
 }
 
-/** A run's keys: its first tool call's id (runKey, as its summary is kept), then its first row's key. */
+/** A run's key: its first tool call's id (runKey, as its summary is kept), else its first row's key. */
 export function runFoldKeys(rowId: string, steps: Parameters<typeof runKey>[0]): string[] {
   const id = runKey(steps)
   // A run that began with thoughts moves its pick to the call's key as a call joins (StepRun).

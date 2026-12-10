@@ -3084,7 +3084,9 @@ function Shell({
   )
 
   // The tray's count (Needs you); the app icon's number is the badge below.
-  useEffect(() => window.conduit.setWaiting(needsCount), [needsCount])
+  useEffect(() => {
+    window.conduit.setWaiting(needsCount)
+  }, [needsCount])
   // The app icon's number (state/appBadge): Needs you, and each unread chat that isn't already in it.
   const [badgeMode, setBadgeMode] = useState<BadgeMode>(loadBadgeMode)
   useEffect(() => {
@@ -3105,7 +3107,9 @@ function Shell({
   useEffect(() => (DASHBOARD_WINDOW ? undefined : window.conduit.onWindowsBadge?.(setWindowsBadge)), [])
   const shownBadge = badge + windowsBadge
   // Only Windows draws the number itself; the Dock and Linux launchers take the count.
-  useEffect(() => window.conduit.setBadge(shownBadge, window.conduit.platform === 'win32' ? badgeImage(shownBadge) : null), [shownBadge])
+  useEffect(() => {
+    window.conduit.setBadge(shownBadge, window.conduit.platform === 'win32' ? badgeImage(shownBadge) : null)
+  }, [shownBadge])
   // No number, and nothing waiting in the tray, once this screen goes (signed out, or a host being edited).
   useEffect(() => () => {
     window.conduit.setBadge(0, null)
@@ -3473,7 +3477,9 @@ function Shell({
     [status.url, glowBots, wakeRevision]
   )
   const wakePhrases = connected && showing && !calling && !dockedCalling && !windowCalling && !ring && wakeList.length ? JSON.stringify(wakeList.map(b => b.phrase)) : ''
-  useEffect(() => window.conduit.wake.listen(wakePhrases ? (JSON.parse(wakePhrases) as string[]) : null), [wakePhrases])
+  useEffect(() => {
+    window.conduit.wake.listen(wakePhrases ? (JSON.parse(wakePhrases) as string[]) : null)
+  }, [wakePhrases])
   useEffect(() => () => window.conduit.wake.listen(null), [])
   // The model copies an earlier version left in IndexedDB (issue 1462) go when Conduit opens, the wake phrase on or
   // off, and again when the model is replaced or removed. Not mid-download: the kept one is changing.

@@ -240,7 +240,9 @@ function QuickChat({ status, onNew }: { status: ConnectionStatus; onNew: () => v
     observer.observe(field)
     return () => observer.disconnect()
   }, [started, staged])
-  useEffect(() => window.conduit.setQuickAskExpanded(started || picking ? true : staged && fieldHeight ? fieldHeight : false), [started, picking, staged, fieldHeight])
+  useEffect(() => {
+    window.conduit.setQuickAskExpanded(started || picking ? true : staged && fieldHeight ? fieldHeight : false)
+  }, [started, picking, staged, fieldHeight])
   // Ask Hermes About Screen, as the phone's shortcut does: the screen under Quick ask, staged with the question.
   const [shot, setShot] = useState<{ id: number; files: File[] } | null>(null)
   const [capturing, setCapturing] = useState(false)

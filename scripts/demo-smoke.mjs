@@ -8,7 +8,9 @@
  *
  *   pnpm build:demo && node scripts/demo-smoke.mjs [--shots dir]
  *
- * CHROMIUM_PATH points at another Chromium than Playwright's own.
+ * CHROMIUM_PATH points at another Chromium than Playwright's own. DEMO_AT runs
+ * the page at another time (an ISO date, such as 2026-12-10T00:00:05Z: the
+ * demo's counts change just after midnight UTC, which once broke main).
  */
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -40,6 +42,10 @@ const url = `http://127.0.0.1:${server.address().port}/`
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
 const page = await browser.newPage({ viewport: { width: 1280, height: 820 } })
 const problems = []
+if (process.env.DEMO_AT) {
+  await page.clock.install({ time: new Date(process.env.DEMO_AT) })
+  await page.clock.resume()
+}
 page.on('pageerror', e => problems.push(`page error: ${e.message}`))
 page.on('console', m => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && problems.push(`console error: ${m.text()}`))
 page.on('response', r => r.status() >= 400 && problems.push(`${r.status()} for ${r.url()}`))

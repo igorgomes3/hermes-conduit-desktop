@@ -106,7 +106,7 @@ describe('a Blocked task whose blockers finish', () => {
     const { TaskPanel } = (await import(/* @vite-ignore */ path)) as { TaskPanel: (p: Record<string, unknown>) => null }
     const host = document.createElement('div')
     const root = createRoot(host)
-    const blocked = { ...task, status: 'blocked' }
+    const blocked = { ...task, status: 'blocked', blockKind: 'dependency' }
     let parentStatus = 'running'
     const props = (revision: number, ids: string[]) => ({
       id: 't1',
@@ -137,7 +137,15 @@ describe('a Blocked task whose blockers finish', () => {
     act(() => root.render(createElement(TaskPanel, props(2, ['p1']))))
     await settle()
     expect(host.textContent).toContain(note)
-    expect(host.textContent).not.toContain('Waiting on')
+    const waitingOn = () => [...host.querySelectorAll('.task-asks h3')].some(h => h.textContent === 'Waiting on')
+    expect(waitingOn()).toBe(false)
+
+    // A blocker still running is listed under Waiting on, and the note stays away.
+    parentStatus = 'running'
+    act(() => root.render(createElement(TaskPanel, props(3, ['p1']))))
+    await settle()
+    expect(waitingOn()).toBe(true)
+    expect(host.textContent).not.toContain(note)
     act(() => root.unmount())
   })
 })

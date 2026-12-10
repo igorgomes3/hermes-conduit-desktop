@@ -711,7 +711,7 @@ export function TaskPanel({
   load: (id: string) => Promise<KanbanTaskDetail | null>
   /** The board the task is on, for its attachments' download link. */
   board: string | null
-  /** The live stream's last batch: the task reads again when it touched this task or one of its children (a child's result). */
+  /** The live stream's last batch: the task reads again when it touched this task or a linked task (a child's result, a blocker finishing). */
   touched: { revision: number; ids: ReadonlySet<string> }
   onClose: () => void
   onPatch: (fields: Record<string, unknown>) => Promise<void>
@@ -758,9 +758,9 @@ export function TaskPanel({
     }
   }
   const shown = task ?? detail?.task ?? null
-  // The last live batch that touched this task or a child; an unrelated batch keeps it, so it reads nothing again.
+  // The last live batch that touched this task or a linked task (a child or a parent); an unrelated batch keeps it, so it reads nothing again.
   const lastTouched = useRef(0)
-  // Tasks a batch touched before the first read came back, when the children weren't known yet.
+  // Tasks a batch touched before the first read came back, when the linked tasks weren't known yet.
   const touchedBeforeRead = useRef(new Set<string>())
   const touchedSeen = useRef(0)
   const missedReads = useRef(0)

@@ -2144,6 +2144,21 @@
     "zh-Hans": "每次运行都能看到上次报告的内容，从而避免重复。",
     "zh-Hant": "每次執行都能看到上次回報的內容，從而避免重複。"
   },
+  "Everything it was blocked by is done, but Hermes doesn’t lift a block an agent or a person set. Unblock moves it on.": {
+    "de": "Alles, wodurch die Aufgabe blockiert war, ist fertig. Hermes hebt eine Blockierung, die ein Agent oder eine Person gesetzt hat, aber nicht selbst auf. Freigeben schiebt sie weiter.",
+    "es": "Todo lo que la bloqueaba está terminado, pero Hermes no levanta un bloqueo que puso un agente o una persona. Desbloquear la mueve.",
+    "fr": "Tout ce qui la bloquait est terminé, mais Hermes ne lève pas un blocage posé par un agent ou une personne. Débloquer la fait avancer.",
+    "id": "Semua yang memblokirnya sudah selesai, tetapi Hermes tidak mencabut blokir yang dipasang agen atau orang. Buka blokir memindahkannya.",
+    "it": "Tutto ciò che la bloccava è completato, ma Hermes non toglie un blocco messo da un agente o da una persona. Sblocca la sposta avanti.",
+    "ja": "ブロック元はすべて完了していますが、エージェントや人が設定したブロックを Hermes は自動では解除しません。ブロック解除で進められます。",
+    "ko": "이 작업을 막던 항목은 모두 완료됐지만, 에이전트나 사람이 건 차단은 Hermes가 스스로 풀지 않습니다. 차단 해제하면 진행됩니다.",
+    "pl": "Wszystko, co ją blokowało, jest gotowe, ale Hermes nie zdejmuje blokady ustawionej przez agenta lub osobę. Odblokuj przesuwa ją dalej.",
+    "pt-BR": "Tudo o que a bloqueava está concluído, mas o Hermes não remove um bloqueio definido por um agente ou por uma pessoa. Desbloquear a move adiante.",
+    "ru": "Всё, что её блокировало, готово, но Hermes сам не снимает блокировку, поставленную агентом или человеком. «Разблокировать» сдвинет задачу дальше.",
+    "tr": "Onu engelleyen her şey tamamlandı, ancak Hermes bir ajanın veya bir kişinin koyduğu engeli kendisi kaldırmaz. Engeli kaldır onu ilerletir.",
+    "zh-Hans": "阻塞它的任务都已完成，但 Hermes 不会自动解除由智能体或用户设置的阻塞。解除阻塞即可推进。",
+    "zh-Hant": "阻擋它的任務都已完成，但 Hermes 不會自動解除由代理或使用者設定的封鎖。解除封鎖即可推進。"
+  },
   "Monitor": {
     "de": "Monitor",
     "es": "Monitor",

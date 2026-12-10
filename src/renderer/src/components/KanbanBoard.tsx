@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { t } from '@shared/i18n'
 import type { Bot } from '../state/bots'
-import { CREATABLE, DONE_WINDOW_DAYS, MOVABLE, PRIORITIES, ageText, blockGroupOf, blockGroupTitle, blockGroups, blockedWait, foldLanes, recentDone, columnTitle, eventPayloadText, kanbanWord, matchesTask, priorityTitle, sizeText, type KanbanAttachment, type KanbanRun, type KanbanTask, type KanbanTaskDetail } from '../state/kanban'
+import { CREATABLE, DONE_WINDOW_DAYS, MOVABLE, PRIORITIES, ageText, blockGroupOf, blockGroupTitle, blockGroups, blockedWait, blockersFinished, foldLanes, recentDone, columnTitle, eventPayloadText, kanbanWord, matchesTask, priorityTitle, sizeText, type KanbanAttachment, type KanbanRun, type KanbanTask, type KanbanTaskDetail } from '../state/kanban'
 import { useKanban } from '../state/useKanban'
 import { timeLabel } from '../state/chats'
 import { Markdown } from './Markdown'
@@ -1071,6 +1071,11 @@ export function TaskPanel({
                     ? t('This task was created Blocked. Nobody asked anything: Unblock moves it to Ready.')
                     : t('Nobody asked anything. Unblock moves it to Ready.')}
                 </p>
+              </section>
+            ) : null}
+            {blocked && detail && blockersFinished(detail) ? (
+              <section className="task-asks quiet">
+                <p>{t('Everything it was blocked by is done, but Hermes doesn’t lift a block an agent or a person set. Unblock moves it on.')}</p>
               </section>
             ) : null}
             {shown.lastFailureError ? (

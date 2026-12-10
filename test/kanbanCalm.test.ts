@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { settle } from './hookHarness'
-import { blockGroups, blockedWait, foldLanes, parseBoard, recentDone, type KanbanTask, type KanbanTaskDetail } from '../src/renderer/src/state/kanban'
+import { blockGroups, blockedWait, blockersFinished, foldLanes, parseBoard, recentDone, type KanbanTask, type KanbanTaskDetail } from '../src/renderer/src/state/kanban'
 
 const DAY = 86_400_000
 const now = Date.UTC(2026, 11, 2)
@@ -60,6 +60,16 @@ describe('a calmer board', () => {
     // No blocked event: the newest run that ended blocked.
     expect(blockedWait(detail([], [{ id: 'r', status: 'done', outcome: 'blocked', summary: 'Need a token', endedAt: 1000 }]))).toEqual({ question: 'Need a token' })
     expect(blockedWait(detail([]))).toBeNull()
+  })
+
+  it('says a block outlasted its blockers only when every blocker is known done', () => {
+    const detail = (...statuses: string[]): KanbanTaskDetail => ({ task: task('a', 'blocked'), comments: [], events: [], runs: [], attachments: [], parents: statuses.map((status, i) => ({ id: `p${i}`, title: `P${i}`, status })), children: [] })
+    expect(blockersFinished(detail('done'))).toBe(true)
+    expect(blockersFinished(detail('done', 'archived'))).toBe(true)
+    expect(blockersFinished(detail())).toBe(false)
+    expect(blockersFinished(detail('done', 'running'))).toBe(false)
+    // A blocker whose status didn't come isn't known to be done.
+    expect(blockersFinished(detail('done', ''))).toBe(false)
   })
 })
 

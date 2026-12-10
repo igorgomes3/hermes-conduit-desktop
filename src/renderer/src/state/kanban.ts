@@ -418,6 +418,17 @@ export function foldLanes<C extends KanbanColumn>(columns: readonly C[], opened:
   return { shown, folded }
 }
 
+/**
+ * The phone's KanbanBlockedQuestion.blockersFinished: a Blocked task whose
+ * blockers are all done or archived. Hermes promotes a dependency wait by
+ * itself but keeps a block an agent or a person set (and a task created
+ * Blocked) until someone unblocks it, so the panel says why it still waits.
+ * A blocker whose status didn't come isn't known to be finished.
+ */
+export function blockersFinished(detail: KanbanTaskDetail): boolean {
+  return detail.parents.length > 0 && detail.parents.every(parent => parent.status === 'done' || parent.status === 'archived')
+}
+
 /** What a Blocked task waits on, for its panel: the worker's question, a task created Blocked, or a block with no reason. */
 export type BlockedWait = { question: string } | 'createdBlocked' | 'noReason'
 

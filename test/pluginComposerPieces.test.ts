@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Contribution } from '../src/renderer/src/plugins/contributions'
-import { attachmentSources, composerPieces, hasComposerMiddleware, runComposerMiddleware, sessionRowPieces } from '../src/renderer/src/plugins/composerPieces'
+import { attachmentSources, composerPieces, hasComposerMiddleware, runComposerMiddleware, sessionRowPieces, stillTheDraftAsked } from '../src/renderer/src/plugins/composerPieces'
 
 const piece = (id: string, area: string, extra: Partial<Contribution> = {}, data: Record<string, unknown> = {}): Contribution => ({ id, pluginId: id.split(':')[0]!, source: 'plugin:x', area, data, ...extra })
 const middleware = (id: string, handler: unknown, extra: Partial<Contribution> = {}) => piece(id, 'composer.middleware', extra, { handler })
@@ -103,5 +103,24 @@ describe("plugins' marks on chat rows", () => {
     expect(trailing.map(each => each.render({ sessionId: 'mine' }))).toEqual(['★', '•'])
     expect(trailing[0]!.render({ sessionId: 'other' })).toBeNull()
     expect(sessionRowPieces(all, 'leading').map(each => each.key)).toEqual(['a:lead'])
+  })
+})
+
+describe('a send that waited on the plugins', () => {
+  const files = [{ id: 'f' }]
+  const asked = { text: 'hello', storeKey: 'h|a', attachments: files, references: [], replyTo: null }
+  const now = (change: Partial<typeof asked> & { mounted?: boolean } = {}) => ({ ...asked, mounted: true, ...change })
+
+  it('goes when the composer still holds the draft the plugins read', () => {
+    expect(stillTheDraftAsked(asked, now())).toBe(true)
+  })
+
+  it('stays when the words, files, references or reply changed, the chat changed, or the composer closed', () => {
+    expect(stillTheDraftAsked(asked, now({ text: 'hello there' }))).toBe(false)
+    expect(stillTheDraftAsked(asked, now({ attachments: [...files] }))).toBe(false)
+    expect(stillTheDraftAsked(asked, now({ references: [] }))).toBe(false)
+    expect(stillTheDraftAsked(asked, now({ replyTo: { id: 'r' } as never }))).toBe(false)
+    expect(stillTheDraftAsked(asked, now({ storeKey: 'h|b' }))).toBe(false)
+    expect(stillTheDraftAsked(asked, now({ mounted: false }))).toBe(false)
   })
 })

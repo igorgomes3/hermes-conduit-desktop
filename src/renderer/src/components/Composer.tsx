@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import type { ContextWindow } from '../state/context'
 import { Icon } from './icons'
 import { $contributions } from '../plugins/contributions'
-import { hasComposerMiddleware, runComposerMiddleware } from '../plugins/composerPieces'
+import { hasComposerMiddleware, runComposerMiddleware, stillTheDraftAsked } from '../plugins/composerPieces'
 import { PluginAttachButtons, PluginComposerSlot } from './PluginSlots'
 import { reasoningLabel } from '../state/models'
 import { APPROVAL_ICONS, approvalModeTitle, type ApprovalMode } from '../state/approvalMode'
@@ -734,7 +734,9 @@ export function Composer({
       held.current.mounted = false
     }
   }, [])
-  const pluginsReading = useRef(false)
+  // The chats whose send is waiting on the plugins: one such send per chat, and another chat shown in this composer
+  // can still send.
+  const pluginsReading = useRef(new Set<string>())
   function send() {
     if (!canSend) return
     const problem = attachments.length ? (checkAttachments?.(attachments) ?? null) : null
@@ -748,19 +750,17 @@ export function Composer({
     // (plugins/composerPieces.ts), so the wait always ends.
     const contributions = $contributions.get()
     if (!hasComposerMiddleware(contributions)) return sendWords(text)
-    if (pluginsReading.current) return
-    pluginsReading.current = true
+    if (pluginsReading.current.has(storeKey)) return
+    pluginsReading.current.add(storeKey)
     // What this call saw, not what the composer holds by now: the two must still agree when the plugins have answered.
     const asked = { text, storeKey, attachments, references, replyTo }
     void runComposerMiddleware(contributions, { text })
       .catch(() => ({ text }))
       .then(next => {
-        pluginsReading.current = false
-        const now = held.current
-        if (!next || !now.mounted) return
-        if (now.text !== asked.text || now.storeKey !== asked.storeKey || now.attachments !== asked.attachments || now.references !== asked.references || now.replyTo !== asked.replyTo) return
-        sendWords(next.text)
+        pluginsReading.current.delete(asked.storeKey)
+        if (next && stillTheDraftAsked(asked, held.current)) sendWords(next.text)
       })
+      .catch(error => console.error('[composer] a send after the plugins read it failed', error))
   }
 
   /** Sends the draft as `outgoing`: the draft's own words, or a plugin's rewrite of them. */
@@ -1338,7 +1338,16 @@ export function Composer({
               ) : null}
             </>
           ) : null}
-          <PluginAttachButtons disabled={disabled} onInsert={words => fill(text && !/\s$/.test(text) ? `${text} ${words}` : text + words)} />
+          <PluginAttachButtons
+            disabled={disabled}
+            onInsert={words => {
+              // An entry may answer after a wait: its words join the draft as it is by then, and only in the chat it was
+              // clicked from.
+              const now = held.current
+              if (!now.mounted || now.storeKey !== storeKey) return
+              fill(now.text && !/\s$/.test(now.text) ? `${now.text} ${words}` : now.text + words)
+            }}
+          />
           <PluginComposerSlot slot="leading" />
           {mentionBots?.length ? (
             <span className="message-more composer-mention">

@@ -70,6 +70,23 @@ export async function runComposerMiddleware(all: readonly Contribution[], draft:
 }
 
 /** Whether any plugin would look at a draft before it is sent. */
+/** What a send that waits on the plugins saw, and what the composer holds when they answer. */
+export interface HeldDraft {
+  text: string
+  storeKey: string
+  attachments: unknown
+  references: unknown
+  replyTo: unknown
+}
+
+/**
+ * Whether a send that waited on the plugins may still go: the composer is open, it shows the same chat, and the draft's
+ * words, files, references and reply are the ones the plugins read. Anything else and the draft stays as it is now.
+ */
+export function stillTheDraftAsked(asked: HeldDraft, now: HeldDraft & { mounted: boolean }): boolean {
+  return now.mounted && now.storeKey === asked.storeKey && now.text === asked.text && now.attachments === asked.attachments && now.references === asked.references && now.replyTo === asked.replyTo
+}
+
 export function hasComposerMiddleware(all: readonly Contribution[]): boolean {
   return contributionsIn(all, COMPOSER_MIDDLEWARE_AREA).some(each => typeof record(each.data).handler === 'function')
 }

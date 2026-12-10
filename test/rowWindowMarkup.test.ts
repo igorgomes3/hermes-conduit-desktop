@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 beforeAll(() => {
   const store = new Map<string, string>()
@@ -67,6 +67,11 @@ describe('a running run of steps (issue 1114)', () => {
 })
 
 describe('a run or card folded by hand (foldChoices)', () => {
+  beforeEach(async () => {
+    const folds = await import('../src/renderer/src/state/foldChoices')
+    folds.forgetFolds()
+  })
+
   it('stays folded when its chat opens again, and only in that chat', async () => {
     const path = '../src/renderer/src/components/Transcript.tsx'
     const { StepRun } = (await import(/* @vite-ignore */ path)) as { StepRun: unknown }
@@ -150,6 +155,19 @@ describe('a run or card folded by hand (foldChoices)', () => {
     folds.rememberFold('newest', 'k', false)
     expect(folds.foldChoice('first', 'k')).toBe(false)
     expect(folds.foldChoice('chat-0', 'k')).toBeUndefined()
+  })
+
+  it("finds a thought by its words, and a card by its call's id alone", async () => {
+    const folds = await import('../src/renderer/src/state/foldChoices')
+    const chat = folds.foldChatKey('default', 'chat-a')
+    // Opened live as t-3; history reads it back as row-41-r, its words trimmed.
+    folds.noteFoldToggle(chat, folds.thoughtFoldKeys('t-3', 'Check the config first.\n'), true, false)
+    expect(folds.foldChoice(chat, folds.thoughtFoldKeys('row-41-r', 'Check the config first.'))).toBe(true)
+    expect(folds.foldChoice(chat, folds.thoughtFoldKeys('row-42-r', 'Something else.'))).toBeUndefined()
+    // After /undo a new card can take an old card's row key: a card with its own call id never reads it.
+    folds.rememberFold(chat, folds.foldKeys('row-7', 'functions.run:0'), false)
+    expect(folds.foldChoice(chat, folds.foldKeys('row-7', 'call_newcall123456'))).toBeUndefined()
+    expect(folds.foldKeys('row-7', 'call_newcall123456')).toEqual(['call:call_newcall123456'])
   })
 
   it('keeps only the most recent chats', async () => {

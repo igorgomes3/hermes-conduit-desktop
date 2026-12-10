@@ -51,7 +51,7 @@ import { barOrder, pinFor, pinForPassage, pinnedWhole, refreshed, resolved } fro
 import { delivery, inbound, teammateName, teammateReplies } from '../state/teammateMessages'
 import { ask } from '../state/dialogs'
 import { Orb } from './Orb'
-import { FoldChat, foldChatKey, foldChoice, foldKeys, noteFoldToggle, rememberFold, runFoldKeys, useFoldChat } from '../state/foldChoices'
+import { FoldChat, foldChatKey, foldChoice, foldKeys, noteFoldToggle, rememberFold, runFoldKeys, thoughtFoldKeys, useFoldChat } from '../state/foldChoices'
 
 export interface MessageMenuItem {
   label: string
@@ -280,13 +280,23 @@ export function revealLatest(container: HTMLElement | null) {
   showLatest(container)
 }
 
+/** A jump is opening a folded run (revealMessage): its head's click isn't kept as the reader's pick. */
+let revealingRun = false
+
 /** Scrolls to the message a card quoted and flashes it, drawing it first when a window left it out (rowWindow.ts). */
 export function revealMessage(container: HTMLElement | null, key: string | undefined) {
   if (!container || !key) return
   const el = rowElement(container, key)
   if (!el) return
-  // A step inside a folded run: the run opens, so the step is there to see.
-  if (el.matches('.step-run:not(.open)')) el.querySelector<HTMLElement>(':scope > .step-run-head')?.click()
+  // A step inside a folded run: the run opens, so the step is there to see. A jump's open isn't the reader's pick, so it isn't kept.
+  if (el.matches('.step-run:not(.open)')) {
+    revealingRun = true
+    try {
+      el.querySelector<HTMLElement>(':scope > .step-run-head')?.click()
+    } finally {
+      revealingRun = false
+    }
+  }
   el.scrollIntoView({ block: 'center', behavior: 'smooth' })
   el.classList.remove('flash')
   void el.offsetWidth
@@ -1063,7 +1073,11 @@ const Item = memo(function Item({
     }
     case 'thinking':
       return (
-        <details className="thinking" open={foldChoice(foldChat, item.key) ?? false} onToggle={e => noteFoldToggle(foldChat, item.key, e.currentTarget.open, false)}>
+        <details
+          className="thinking"
+          open={foldChoice(foldChat, thoughtFoldKeys(item.key, item.text)) ?? false}
+          onToggle={e => noteFoldToggle(foldChat, thoughtFoldKeys(item.key, item.text), e.currentTarget.open, false)}
+        >
           <summary>
             <Icon name="chats" />
             {item.streaming ? t('Thinking…') : t('Thought')}
@@ -1219,7 +1233,7 @@ export function StepRun({
         className="step-run-head"
         aria-expanded={open}
         onClick={() => {
-          rememberFold(foldChat, foldKey, !open)
+          if (!revealingRun) rememberFold(foldChat, foldKey, !open)
           setChoice(!open)
         }}
       >

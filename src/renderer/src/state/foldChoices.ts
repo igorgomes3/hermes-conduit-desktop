@@ -25,12 +25,22 @@ export function foldChatKey(profile: string | undefined, chatId: string | undefi
 }
 
 /**
- * A row's keys, most stable first: a run or a tool card goes by its tool call's id where that id is
- * one of a kind (the same live and in history, whose row keys differ), then by its row key.
+ * A row's keys: a run or a tool card goes by its tool call's id where that id is one of a kind (the
+ * same live and in history, whose row keys differ), else by its row key.
  */
 export function foldKeys(rowKey: string, toolId?: string | null): string[] {
   const id = toolId?.trim()
-  return id && isDistinct(id) ? [`call:${id}`, rowKey] : [rowKey]
+  // Only the call's id when it has one: a positional row key (row-7) goes to another card after /undo.
+  return id && isDistinct(id) ? [`call:${id}`] : [rowKey]
+}
+
+/** A thought's keys: its row key, then its words, the same live and in history (whose row keys differ). */
+export function thoughtFoldKeys(rowKey: string, text: string): string[] {
+  const words = text.trim()
+  if (!words) return [rowKey]
+  let hash = 5381
+  for (let i = 0; i < words.length; i++) hash = ((hash << 5) + hash + words.charCodeAt(i)) | 0
+  return [rowKey, `thought:${words.length}:${hash >>> 0}`]
 }
 
 export function foldChoice(chat: string | undefined, keys: string | string[]): boolean | undefined {
@@ -75,5 +85,6 @@ export function noteFoldToggle(chat: string | undefined, keys: string | string[]
 /** A run's keys: its first tool call's id (runKey, as its summary is kept), then its first row's key. */
 export function runFoldKeys(rowId: string, steps: Parameters<typeof runKey>[0]): string[] {
   const id = runKey(steps)
-  return id ? [`steps:call:${id}`, `steps:${rowId}`] : [`steps:${rowId}`]
+  // A run that began with thoughts moves its pick to the call's key as a call joins (StepRun).
+  return id ? [`steps:call:${id}`] : [`steps:${rowId}`]
 }

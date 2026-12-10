@@ -51,6 +51,7 @@ import { barOrder, pinFor, pinForPassage, pinnedWhole, refreshed, resolved } fro
 import { delivery, inbound, teammateName, teammateReplies } from '../state/teammateMessages'
 import { ask } from '../state/dialogs'
 import { Orb } from './Orb'
+import { FoldChat, foldChatKey, foldChoice, foldKeys, noteFoldToggle, rememberFold, runFoldKeys, useFoldChat } from '../state/foldChoices'
 
 export interface MessageMenuItem {
   label: string
@@ -954,6 +955,8 @@ const Item = memo(function Item({
   onBranch,
   speed
 }: ItemProps) {
+  // A thought or a tool card opened or closed by hand stays so for the chat (foldChoices).
+  const foldChat = useFoldChat()
   switch (item.kind) {
     case 'user': {
       // A teammate's delivery: a note with its name, what it said one click away.
@@ -1060,7 +1063,7 @@ const Item = memo(function Item({
     }
     case 'thinking':
       return (
-        <details className="thinking">
+        <details className="thinking" open={foldChoice(foldChat, item.key) ?? false} onToggle={e => noteFoldToggle(foldChat, item.key, e.currentTarget.open, false)}>
           <summary>
             <Icon name="chats" />
             {item.streaming ? t('Thinking…') : t('Thought')}
@@ -1105,7 +1108,11 @@ const Item = memo(function Item({
       // A finished call's arguments and result open under it, kept open by Settings > Chat.
       if (!done || (!item.args && !item.result)) return <div className="card">{head}</div>
       return (
-        <details className="card-details" open={expandTools}>
+        <details
+          className="card-details"
+          open={foldChoice(foldChat, foldKeys(item.key, item.toolId)) ?? !!expandTools}
+          onToggle={e => noteFoldToggle(foldChat, foldKeys(item.key, item.toolId), e.currentTarget.open, !!expandTools)}
+        >
           <summary className="card">{head}</summary>
           {item.args ? (
             <div className="card-section">
@@ -1191,7 +1198,15 @@ export function StepRun({
   const summary = summaries.summary(row.items)
   const lookingBack = summaries.lookingBack(row.items)
   const explain = live ? undefined : summaries.explain(row.items)
-  const [choice, setChoice] = useState<boolean | null>(null)
+  // The reader's pick, kept for the chat (foldChoices), else Settings > Chat's Open tool cards.
+  const foldChat = useFoldChat()
+  const foldKey = runFoldKeys(row.id, row.items)
+  const [choice, setChoice] = useState<boolean | null>(() => foldChoice(foldChat, foldKey) ?? null)
+  // A run that began with thoughts gets its tool call's key once a call joins: keep the pick under it too.
+  const foldKeyText = foldKey.join(' ')
+  useEffect(() => {
+    if (choice !== null) rememberFold(foldChat, foldKey, choice)
+  }, [foldKeyText])
   const open = choice ?? ((live && openWhileRunning) || expandTools)
   const count = t('{count} steps', { count: String(row.items.length) })
   const time = live ? null : spanText(span(row.items), locale())
@@ -1200,7 +1215,14 @@ export function StepRun({
   const tools = row.items.some(i => i.kind === 'tool')
   return (
     <div className={open ? 'step-run open' : 'step-run'} data-key={row.id} data-step-keys={row.items.map(item => item.key).join(' ')}>
-      <button className="step-run-head" aria-expanded={open} onClick={() => setChoice(!open)}>
+      <button
+        className="step-run-head"
+        aria-expanded={open}
+        onClick={() => {
+          rememberFold(foldChat, foldKey, !open)
+          setChoice(!open)
+        }}
+      >
         <span className="step-run-icons" aria-hidden>
           {thoughts ? <Icon name="chats" /> : null}
           {tools ? <Icon name="code" /> : null}
@@ -1909,6 +1931,7 @@ export function Transcript({
 
   return (
     <PictureProfile.Provider value={profile}>
+      <FoldChat.Provider value={foldChatKey(profile, chatId)}>
       <PictureGallery.Provider value={pictureGallery}>
       {pins && barPins.length ? <PinnedReplyBar pins={barPins} jump={jumpToPin} onUnpin={pins.unpin} onLabel={pins.label} onShowAll={pins.showAll} /> : null}
       <div className="transcript" ref={scroller} aria-live="polite" onContextMenu={onContextMenu}>
@@ -1969,6 +1992,7 @@ export function Transcript({
       </div>
       {selectionMenu ? <SelectionMenu at={selectionMenu} items={selectionItems(selectionMenu)} onClose={closeSelectionMenu} /> : null}
       </PictureGallery.Provider>
+      </FoldChat.Provider>
     </PictureProfile.Provider>
   )
 }

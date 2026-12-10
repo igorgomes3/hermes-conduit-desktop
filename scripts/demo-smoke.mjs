@@ -43,7 +43,12 @@ const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePa
 const page = await browser.newPage({ viewport: { width: 1280, height: 820 } })
 const problems = []
 if (process.env.DEMO_AT) {
-  await page.clock.install({ time: new Date(process.env.DEMO_AT) })
+  const at = new Date(process.env.DEMO_AT)
+  if (Number.isNaN(at.getTime())) {
+    console.error(`DEMO_AT isn't a date: ${process.env.DEMO_AT}`)
+    process.exit(2)
+  }
+  await page.clock.install({ time: at })
   await page.clock.resume()
 }
 page.on('pageerror', e => problems.push(`page error: ${e.message}`))
